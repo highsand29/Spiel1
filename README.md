@@ -16,7 +16,7 @@ Sammle Münzen (je +25 Punkte). Der Rekord wird lokal gespeichert.
 | Lila (mit ‹ ›) | Wand | kehrt die Laufrichtung um, kostet kein Leben |
 
 | Gelb (⇅) | Schwerkraft-Portal | danach läuft man kopfüber an der Decke, das nächste Portal dreht zurück |
-| Türkis (↑ / ↓) | Schacht-Tor | ca. 9 Sekunden senkrecht: die Wand hoch bzw. runter, Tippen stößt von der Wand ab |
+| Türkis (↑ / ↓) | Schacht-Tor | ca. 5 Sekunden senkrecht: die Wand hoch bzw. runter, Tippen stößt von der Wand ab |
 | Rot (Kugel) | Geschoss des Endbosses | ausweichen |
 | Grün (Kugel) | Energiekugel des Endbosses | anspringen, dann fliegt sie zurück und trifft den Boss |
 
@@ -54,14 +54,17 @@ Alle ca. 220 Punkte steigt das Level (maximal 10). Mit jedem Level wird es schne
 | Level | Neu |
 |---|---|
 | 1 | einzelne Blöcke mit Münzbögen, Doppelblöcke, Pfeiler von oben |
-| 2 | schwebende Balken, blaue Pfeiler zum Draufspringen |
-| 3 | orange Türme (Doppelsprung), lila Wand (Richtungswechsel) |
-| 4 | Treppe aus drei Blöcken, gelbes Schwerkraft-Portal |
-| 5 | Balken mit Block dahinter, Block unter hängendem Pfeiler, Schacht nach oben |
-| 6 | blaue Treppe, breite hohe Blöcke, Schacht nach unten |
+| 2 | schwebende Balken, blaue Pfeiler zum Draufspringen, lila Wand (Richtungswechsel) |
+| 3 | orange Türme (Doppelsprung), gelbes Schwerkraft-Portal |
+| 4 | Treppe aus drei Blöcken, Schacht nach oben und nach unten |
+| 5 | Balken mit Block dahinter, Block unter hängendem Pfeiler |
+| 6 | blaue Treppe, breite hohe Blöcke |
 | 7 | Block mit hängendem Pfeiler dahinter, blauer Pfeiler mit hängendem darüber |
 | 8 | Block gefolgt von einem Turm |
 | nach 10 | Endboss |
+
+Richtungswechsel (links/rechts, oben/unten, Schacht) kommen ab Level 2 regelmäßig: rund 20 pro Spiel,
+die drei Arten etwa gleich oft und selten dieselbe Art zweimal hintereinander.
 
 `FairnessTest` prüft mit einer vollständigen Suche über alle Eingaben, dass jedes Muster und jede Zweier-Kombination
 auch bei Höchsttempo und kleinstem Abstand schaffbar ist. Das gilt auch im Schacht und für alle Angriffsfolgen des Endbosses.

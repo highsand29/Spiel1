@@ -55,15 +55,15 @@ class GameWorld(private val random: Random = Random.Default) {
         BAR(2, 0.1f, inShaft = true),         // schwebender Balken
         PLATFORM(2, 0.1f, inShaft = true),    // blauer Pfeiler zum Draufspringen
         TALL(3, 0.2f),                        // hoher Turm: nur mit Doppelsprung
-        REVERSE(3, special = true),           // lila Wand: Richtungswechsel links/rechts
+        REVERSE(2, special = true),           // lila Wand: Richtungswechsel links/rechts
         STAIRS(4, 0.1f),                      // drei ansteigende Blöcke
-        GRAVITY(4, special = true),           // gelbes Portal: Schwerkraft umkehren
+        GRAVITY(3, special = true),           // gelbes Portal: Schwerkraft umkehren
         BAR_BLOCK(5, 0.1f),                   // unter dem Balken durch, direkt danach springen
         HANGING_GATE(5, 0.1f),                // Block unter hängendem Pfeiler: durchs "Fenster"
-        SHAFT_UP(5, special = true),          // Schacht: senkrecht nach oben
+        SHAFT_UP(4, special = true),          // Schacht: senkrecht nach oben
         PLATFORM_STEPS(6, 0.25f),             // niedriger, dann hoher blauer Pfeiler
         WIDE(6, 0.15f),                       // breiter, hoher Block
-        SHAFT_DOWN(6, special = true),        // Schacht: senkrecht nach unten
+        SHAFT_DOWN(4, special = true),        // Schacht: senkrecht nach unten
         BLOCK_HANGING(7, 0.15f),              // über Block springen, danach tief bleiben
         PLATFORM_HANGING(7, 0.15f),           // auf blauem Pfeiler unter hängendem durch
         TALL_DOUBLE(8, 0.2f),                 // Block und direkt danach ein Turm
@@ -256,6 +256,8 @@ class GameWorld(private val random: Random = Random.Default) {
 
     private var nextSpawnX = 0f
     private var patternsSinceSpecial = 0
+    /** Letzte Art von Richtungswechsel – dieselbe Art kommt selten zweimal hintereinander. */
+    private var lastSpecialGroup: Pattern? = null
 
     fun setViewport(widthPx: Float, heightPx: Float) {
         if (heightPx > 0f) viewWidth = widthPx / heightPx
@@ -269,6 +271,7 @@ class GameWorld(private val random: Random = Random.Default) {
         checkpointSpeed = START_SPEED
         maxDistance = 0f
         bonusPoints = 0
+        lastSpecialGroup = null
         respawn()
         // Zum Einstieg eine Münzspur, damit sofort etwas passiert
         coinRow(PLAYER_X + 0.5f, PLAYER_X + 1.4f, GROUND_Y - 0.04f, 5)
@@ -669,6 +672,7 @@ class GameWorld(private val random: Random = Random.Default) {
     private fun spawnPattern() {
         val pattern = pickPattern()
         patternsSinceSpecial = if (pattern.special) 0 else patternsSinceSpecial + 1
+        if (pattern.special) lastSpecialGroup = specialGroup(pattern)
         val end = addPattern(pattern, nextSpawnX, difficulty)
         nextSpawnX = end + gapAfter(pattern, difficulty, random.nextFloat())
     }
@@ -676,15 +680,23 @@ class GameWorld(private val random: Random = Random.Default) {
     private fun pickPattern(): Pattern {
         // kurz vor dem Boss keine Sonder-Ereignisse mehr
         val nearBoss = distance > BOSS_DISTANCE - 8f
+        // Erst wenn der vorige Wechsel ausgelöst wurde – sonst würde er beim Freiräumen verloren gehen
+        val pendingSpecial = obstacles.any { it.isTrigger && !it.used }
         val unlocked = Pattern.entries.filter {
             it.minLevel <= level &&
                 (mode == Mode.RUN || it.inShaft) &&
-                (!it.special || (patternsSinceSpecial >= 4 && !nearBoss))
+                (!it.special || (patternsSinceSpecial >= MIN_PATTERNS_BETWEEN_SPECIALS && !nearBoss && !pendingSpecial))
         }
+        val specialsUnlocked = unlocked.filter { it.special }
         val weights = unlocked.map { p ->
             when {
+                // Jede Art (links/rechts, Schwerkraft, Schacht) gleich oft; Wiederholung derselben Art selten
+                p.special -> {
+                    val group = specialGroup(p)
+                    val groupSize = specialsUnlocked.count { specialGroup(it) == group }
+                    SPECIAL_WEIGHT / groupSize * (if (group == lastSpecialGroup) 0.25f else 1f)
+                }
                 p == Pattern.SINGLE -> max(0.6f, 2.5f - 0.3f * level)
-                p.special -> 0.45f
                 else -> 1f + 0.15f * (level - p.minLevel)
             }
         }
@@ -695,6 +707,9 @@ class GameWorld(private val random: Random = Random.Default) {
         }
         return unlocked.last()
     }
+
+    /** Schacht hoch und runter zählen beim Ausgleich als eine Art. */
+    private fun specialGroup(p: Pattern) = if (p == Pattern.SHAFT_DOWN) Pattern.SHAFT_UP else p
 
     /** Abstand bis zum nächsten Muster: schrumpft mit dem Level, wächst mit dem Tempo. */
     private fun gapAfter(p: Pattern, d: Float, roll: Float): Float {
@@ -744,7 +759,7 @@ class GameWorld(private val random: Random = Random.Default) {
             }
             Pattern.TALL -> {
                 val w = rnd(0.06f, 0.09f)
-                val h = rnd(0.27f, 0.31f)
+                val h = rnd(0.27f, 0.31f) * TOWER_SCALE
                 block(x, w, h)
                 coinList += Coin(x + w / 2, GROUND_Y - h - 0.06f)
                 x + w
@@ -776,7 +791,7 @@ class GameWorld(private val random: Random = Random.Default) {
                 val h = rnd(0.06f, 0.09f)
                 block(x, 0.06f, h)
                 val gap = rnd(0.45f, 0.55f)
-                block(x + gap, 0.07f, rnd(0.26f, 0.29f))
+                block(x + gap, 0.07f, rnd(0.26f, 0.29f) * TOWER_SCALE)
                 coinList += Coin(x + gap / 2, GROUND_Y - 0.3f)
                 x + gap + 0.07f
             }
@@ -969,6 +984,9 @@ class GameWorld(private val random: Random = Random.Default) {
         const val COIN_RADIUS = 0.018f
         const val COIN_POINTS = 25
 
+        /** Höhe der orangen Türme (0,9 = 10 % niedriger als ursprünglich). */
+        const val TOWER_SCALE = 0.9f
+
         const val GRAVITY = 4.2f
         const val JUMP_VELOCITY = 1.45f
         const val DOUBLE_JUMP_VELOCITY = 1.2f
@@ -989,9 +1007,13 @@ class GameWorld(private val random: Random = Random.Default) {
         const val COINS_PER_LIFE = 10
 
         // Schacht
-        const val SHAFT_LENGTH = 9f
+        const val SHAFT_LENGTH = 7f
         const val SHAFT_VIEW = 1.0f
         const val SHAFT_SPEED_FACTOR = 0.8f
+
+        // Richtungswechsel: mindestens so viele normale Muster dazwischen, Gewicht bei der Zufallsauswahl
+        const val MIN_PATTERNS_BETWEEN_SPECIALS = 2
+        const val SPECIAL_WEIGHT = 8f
 
         // Endboss
         const val BOSS_DISTANCE = MAX_LEVEL * LEVEL_DISTANCE // nach Level 10

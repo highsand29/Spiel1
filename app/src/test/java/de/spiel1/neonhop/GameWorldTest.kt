@@ -478,4 +478,40 @@ class GameWorldTest {
         repeat(60 * 2) { w.update(dt); collected = w.coins }
         assertTrue("Münzen am Anfang einsammeln: $collected", collected >= 3)
     }
+
+    // ---------- Häufigkeit der Richtungswechsel ----------
+
+    /** Spielt einmal komplett bis zum Boss (gefährliche Hindernisse werden entfernt) und zählt die Wechsel. */
+    private fun countDirectionChanges(seed: Int): Map<Event, Int> {
+        val w = GameWorld(Random(seed)).apply { setViewport(2000f, 1000f); effects = false; start() }
+        val counts = mutableMapOf<Event, Int>()
+        while (w.boss == null) {
+            w.obstacles.removeAll { !it.isTrigger }
+            w.update(dt)
+            for (e in w.events) if (e == Event.REVERSE || e == Event.GRAVITY || e == Event.SHAFT_ENTER) counts.merge(e, 1, Int::plus)
+            w.events.clear()
+        }
+        return counts
+    }
+
+    @Test fun plentyOfDirectionChangesOfEveryKind() {
+        for (seed in 1..6) {
+            val c = countDirectionChanges(seed)
+            println("Seed $seed: $c")
+            assertTrue("insgesamt: $c", c.values.sum() >= 15)
+            assertTrue("links/rechts: $c", (c[Event.REVERSE] ?: 0) >= 4)
+            assertTrue("Schwerkraft oben/unten: $c", (c[Event.GRAVITY] ?: 0) >= 4)
+            assertTrue("Schacht hoch/runter: $c", (c[Event.SHAFT_ENTER] ?: 0) >= 3)
+        }
+    }
+
+    @Test fun towersAreTenPercentLowerButStillOrange() {
+        val w = GameWorld(Random(5)).apply { setViewport(2000f, 1000f); start() }
+        repeat(30) {
+            w.placePatternsForTest(listOf(GameWorld.Pattern.TALL, GameWorld.Pattern.TALL_DOUBLE), GameWorld.MAX_LEVEL)
+            val towers = w.obstacles.filter { it.height > 0.2f }
+            assertEquals(2, towers.size)
+            towers.forEach { assertTrue("Höhe ${it.height}", it.height in 0.22f..0.28f) }
+        }
+    }
 }
