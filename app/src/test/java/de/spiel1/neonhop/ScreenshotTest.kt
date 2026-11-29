@@ -17,11 +17,11 @@ class ScreenshotTest {
         showSystemUi = false,
     )
 
-    private fun shoot(prepare: (GameWorld) -> Unit) {
+    private fun shoot(unlockAll: Boolean = false, prepare: (GameWorld) -> Unit) {
         val world = GameWorld(Random(7))
         world.setViewport(2340f, 1080f)
         prepare(world)
-        paparazzi.snapshot { GameScreen(world, enableSound = false) }
+        paparazzi.snapshot { GameScreen(world, enableSound = false, unlockAllWorlds = unlockAll) }
     }
 
     @Test fun menu() = shoot { }
@@ -119,6 +119,66 @@ class ScreenshotTest {
     }
 
     @Test fun won() = shoot { w ->
+        w.start(GameWorld.WORLD_COUNT - 1); w.effects = false
+        w.startBossForTest()
+        settle(w, 2)
+        w.boss!!.hp = 1
+        w.reflected += GameWorld.Reflected(w.bossX - 0.1f, w.bossY)
+        settle(w, 200)
+    }
+
+    /** Je Welt: Lauf mit Hindernissen und Bosskampf. */
+    private fun worldRun(index: Int) = shoot { w ->
+        w.start(index); w.effects = false
+        w.placePatternsForTest(listOf(GameWorld.Pattern.SINGLE, GameWorld.Pattern.HANGING, GameWorld.Pattern.PLATFORM), atLevel = 3, startX = 0.6f)
+        settle(w, 2)
+    }
+
+    private fun worldBoss(index: Int) = shoot { w ->
+        w.start(index); w.effects = false
+        w.startBossForTest()
+        settle(w, 100)
+        w.obstacles.removeAll { it.kind == GameWorld.Kind.SHOT || it.kind == GameWorld.Kind.ORB }
+        w.placeBossAttacksForTest(GameWorld.BossAttack.LOW_HIGH, GameWorld.BossAttack.ORB, 4)
+        settle(w, 20)
+    }
+
+    @Test fun world2Jungle() = worldRun(1)
+    @Test fun world3Ice() = worldRun(2)
+    @Test fun world4Moon() = worldRun(3)
+    @Test fun world5Candy() = worldRun(4)
+    @Test fun boss2Jungle() = worldBoss(1)
+    @Test fun boss3Ice() = worldBoss(2)
+    @Test fun boss4Moon() = worldBoss(3)
+    @Test fun boss5Candy() = worldBoss(4)
+
+    @Test fun menuWithWorlds() = shoot(unlockAll = true) { }
+
+    @Test fun goodieReady() = shoot { w ->
+        w.start(); w.effects = false
+        w.giveGoodieForTest(GameWorld.Goodie.SHIELD)
+        settle(w, 30)
+    }
+
+    @Test fun goodieFlying() = shoot { w ->
+        w.start(2); w.effects = false
+        w.giveGoodieForTest(GameWorld.Goodie.FLY)
+        w.activateGoodie()
+        w.setFlightTarget(0.35f)
+        w.placePatternsForTest(listOf(GameWorld.Pattern.TALL, GameWorld.Pattern.HANGING), atLevel = 5, startX = 0.7f)
+        settle(w, 40)
+    }
+
+    @Test fun goodieShieldAndMagnet() = shoot { w ->
+        w.start(4); w.effects = false
+        w.giveGoodieForTest(GameWorld.Goodie.SHIELD)
+        w.activateGoodie()
+        w.giveGoodieForTest(GameWorld.Goodie.MAGNET)
+        w.placePatternsForTest(listOf(GameWorld.Pattern.PLATFORM, GameWorld.Pattern.SINGLE), atLevel = 5, startX = 0.6f)
+        settle(w, 10)
+    }
+
+    @Test fun worldClear() = shoot { w ->
         w.start(); w.effects = false
         w.startBossForTest()
         settle(w, 2)

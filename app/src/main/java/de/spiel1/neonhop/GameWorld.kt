@@ -21,14 +21,21 @@ import kotlin.random.Random
  */
 class GameWorld(private val random: Random = Random.Default) {
 
-    /** CRASHED = Leben verloren, weiter am Speicherpunkt. GAME_OVER = keine Leben mehr. WON = Endboss besiegt. */
-    enum class Phase { MENU, PLAYING, PAUSED, CRASHED, GAME_OVER, WON }
+    /**
+     * CRASHED = Leben verloren, weiter am Speicherpunkt. GAME_OVER = keine Leben mehr.
+     * WORLD_CLEAR = Endgegner einer Welt besiegt, gleich geht es in der nächsten weiter. WON = letzte Welt geschafft.
+     */
+    enum class Phase { MENU, PLAYING, PAUSED, CRASHED, GAME_OVER, WORLD_CLEAR, WON }
+
+    /** Goodies: alle [COINS_PER_GOODIE] Münzen eines, per Taste auslösbar, wirkt [GOODIE_DURATION] Sekunden. */
+    enum class Goodie { FLY, SHIELD, MAGNET }
 
     /** Ereignisse für die Oberfläche (Sound, Vibration, Speichern). */
     enum class Event {
         JUMP, DOUBLE_JUMP, COIN, CRASH, GAME_OVER, CHECKPOINT, EXTRA_LIFE, LEVEL_UP,
         REVERSE, GRAVITY, SHAFT_ENTER, SHAFT_EXIT,
-        BOSS_APPEAR, BOSS_SHOT, BOSS_HIT, BOSS_DEFEATED, WON,
+        BOSS_APPEAR, BOSS_SHOT, BOSS_HIT, BOSS_DEFEATED, WORLD_CLEAR, WON,
+        GOODIE_READY, GOODIE_START, GOODIE_END, SHIELD_SMASH,
     }
 
     /** RUN = normal waagerecht. In den Schacht-Modi wird die Welt um 90° gedreht gezeichnet. */
@@ -41,6 +48,9 @@ class GameWorld(private val random: Random = Random.Default) {
         val lives: Int,
         val coins: Int,
         val maxDistance: Float,
+        val world: Int = 0,
+        val bonus: Int = 0,
+        val goodie: Goodie? = null,
     )
 
     /**
@@ -208,6 +218,23 @@ class GameWorld(private val random: Random = Random.Default) {
 
     var boss: Boss? = null
         private set
+
+    /** Aktuelle Welt (0 = Neon-Stadt … [WORLD_COUNT]−1). Alle Welten sind gleich schwer. */
+    var world = 0
+        private set
+
+    /** Goodie, das auf der Taste liegt (noch nicht ausgelöst). */
+    var goodieReady: Goodie? = null
+        private set
+    /** Gerade wirkendes Goodie und Restzeit. */
+    var activeGoodie: Goodie? = null
+        private set
+    var goodieTime = 0f
+        private set
+    /** Beim Fliegen: gewünschte Höhe (logisch, Mitte des Spielers) oder null, wenn kein Finger unten ist. */
+    private var flightTarget: Float? = null
+    val isFlying: Boolean get() = activeGoodie == Goodie.FLY
+    val isShielded: Boolean get() = activeGoodie == Goodie.SHIELD
     val reflected = mutableListOf<Reflected>()
 
     /** Ereignisse seit dem letzten Abholen durch die Oberfläche. */
@@ -229,7 +256,8 @@ class GameWorld(private val random: Random = Random.Default) {
     private val difficulty: Float get() = (level - 1f) / (MAX_LEVEL - 1f)
 
     val canRestart: Boolean
-        get() = (phase == Phase.GAME_OVER || phase == Phase.CRASHED || phase == Phase.WON) && timeSinceDeath >= RESTART_DELAY
+        get() = (phase == Phase.GAME_OVER || phase == Phase.CRASHED || phase == Phase.WON || phase == Phase.WORLD_CLEAR) &&
+            timeSinceDeath >= RESTART_DELAY
 
     val score: Int get() = (maxDistance * 10f).toInt() + coins * COIN_POINTS + bonusPoints
 
@@ -263,8 +291,10 @@ class GameWorld(private val random: Random = Random.Default) {
         if (heightPx > 0f) viewWidth = widthPx / heightPx
     }
 
-    /** Neues Spiel ganz von vorne. */
-    fun start() {
+    /** Neues Spiel ganz von vorne – wahlweise direkt in einer bestimmten Welt. */
+    fun start(startWorld: Int = 0) {
+        world = startWorld.coerceIn(0, WORLD_COUNT - 1)
+        goodieReady = null
         coins = 0
         lives = START_LIVES
         checkpointDistance = 0f
@@ -283,13 +313,30 @@ class GameWorld(private val random: Random = Random.Default) {
         checkpointDistance = run.checkpointDistance
         checkpointSpeed = run.checkpointSpeed
         maxDistance = run.maxDistance
-        bonusPoints = 0
+        bonusPoints = run.bonus
+        world = run.world.coerceIn(0, WORLD_COUNT - 1)
+        goodieReady = run.goodie
         respawn()
+    }
+
+    /** Nach einem Sieg über einen Endgegner: nächste Welt, Münzen/Leben/Punkte bleiben. */
+    private fun nextWorld() {
+        bonusPoints += (maxDistance * 10f).toInt() // Punkte der geschafften Welt sichern
+        world = min(world + 1, WORLD_COUNT - 1)
+        checkpointDistance = 0f
+        checkpointSpeed = START_SPEED
+        maxDistance = 0f
+        lastSpecialGroup = null
+        respawn()
+        coinRow(PLAYER_X + 0.5f, PLAYER_X + 1.4f, GROUND_Y - 0.04f, 5)
     }
 
     fun savedRun(): SavedRun? = when (phase) {
         Phase.PLAYING, Phase.PAUSED, Phase.CRASHED ->
-            SavedRun(checkpointDistance, checkpointSpeed, lives, coins, maxDistance)
+            SavedRun(checkpointDistance, checkpointSpeed, lives, coins, maxDistance, world, bonusPoints, goodieReady)
+        // Welt geschafft: Spielstand zeigt schon auf den Anfang der nächsten Welt
+        Phase.WORLD_CLEAR ->
+            SavedRun(0f, START_SPEED, lives, coins, 0f, min(world + 1, WORLD_COUNT - 1), bonusPoints + (maxDistance * 10f).toInt(), goodieReady)
         else -> null
     }
 
@@ -300,6 +347,9 @@ class GameWorld(private val random: Random = Random.Default) {
         particles.clear()
         reflected.clear()
         boss = null
+        activeGoodie = null
+        goodieTime = 0f
+        flightTarget = null
         playerY = GROUND_Y - PLAYER_SIZE
         playerVy = 0f
         jumpsUsed = 0
@@ -334,9 +384,11 @@ class GameWorld(private val random: Random = Random.Default) {
             Phase.MENU -> { start(); return false }
             Phase.CRASHED -> { if (canRestart) respawn(); return false }
             Phase.GAME_OVER, Phase.WON -> { if (canRestart) start(); return false }
+            Phase.WORLD_CLEAR -> { if (canRestart) nextWorld(); return false }
             Phase.PAUSED -> { resume(); return false }
             Phase.PLAYING -> Unit
         }
+        if (isFlying) return false // beim Fliegen steuert der Finger die Höhe
         if (jumpsUsed >= MAX_JUMPS) return false
         playerVy = if (jumpsUsed == 0) -JUMP_VELOCITY else -DOUBLE_JUMP_VELOCITY
         jumpsUsed++
@@ -347,7 +399,37 @@ class GameWorld(private val random: Random = Random.Default) {
 
     /** Finger losgelassen: kurzer Tipp = kleiner Sprung. */
     fun releaseJump() {
-        if (phase == Phase.PLAYING && playerVy < 0f) playerVy *= 0.5f
+        if (phase == Phase.PLAYING && playerVy < 0f && !isFlying) playerVy *= 0.5f
+    }
+
+    /** Goodie-Taste gedrückt. Gibt true zurück, wenn ein Goodie gestartet wurde. */
+    fun activateGoodie(): Boolean {
+        val g = goodieReady ?: return false
+        if (phase != Phase.PLAYING || activeGoodie != null) return false
+        goodieReady = null
+        activeGoodie = g
+        goodieTime = GOODIE_DURATION
+        if (g == Goodie.FLY) { playerVy = min(playerVy, 0f); jumpsUsed = MAX_JUMPS }
+        emit(Event.GOODIE_START)
+        burst(PLAYER_X + PLAYER_SIZE / 2, playerY + PLAYER_SIZE / 2, 30, hue = goodieHue(g), power = 1.3f)
+        return true
+    }
+
+    /** Beim Fliegen: Fingerposition als logische Höhe (Mitte des Spielers), null = Finger losgelassen. */
+    fun setFlightTarget(y: Float?) { flightTarget = y }
+
+    private fun goodieHue(g: Goodie) = when (g) { Goodie.FLY -> 190; Goodie.SHIELD -> 300; Goodie.MAGNET -> 50 }
+
+    private fun updateGoodie(dt: Float) {
+        val g = activeGoodie ?: return
+        goodieTime -= dt
+        if (goodieTime <= 0f) {
+            activeGoodie = null
+            goodieTime = 0f
+            flightTarget = null
+            if (g == Goodie.FLY) jumpsUsed = if (playerY >= GROUND_Y - PLAYER_SIZE - 0.001f) 0 else 1 // noch ein Sprung in der Luft
+            emit(Event.GOODIE_END)
+        }
     }
 
     /** Ein Simulationsschritt. Gibt true zurück, wenn der Spieler in diesem Schritt ein Leben verloren hat. */
@@ -356,12 +438,13 @@ class GameWorld(private val random: Random = Random.Default) {
         time += dt
         updateParticles(dt)
         if (deathFlash > 0f) deathFlash = max(0f, deathFlash - dt * 2f)
-        if (phase == Phase.GAME_OVER || phase == Phase.CRASHED || phase == Phase.WON) timeSinceDeath += dt
+        if (phase == Phase.GAME_OVER || phase == Phase.CRASHED || phase == Phase.WON || phase == Phase.WORLD_CLEAR) timeSinceDeath += dt
         if (checkpointFlash > 0f) checkpointFlash = max(0f, checkpointFlash - dt)
         if (lifeFlash > 0f) lifeFlash = max(0f, lifeFlash - dt)
         if (phase != Phase.PLAYING) return false
 
         animateView(dt)
+        updateGoodie(dt)
 
         // Tempo: steigt bis zur Obergrenze des Levels; beim Boss fest
         val target = if (boss != null) BOSS_SPEED else levelMaxSpeed(level)
@@ -385,8 +468,20 @@ class GameWorld(private val random: Random = Random.Default) {
         // Spielerphysik
         val pad = PLAYER_SIZE * 0.15f
         val prevBottom = playerY + PLAYER_SIZE
-        playerVy += GRAVITY * dt
-        playerY += playerVy * dt
+        if (isFlying) {
+            // Fliegen: zur Fingerhöhe gleiten; ohne Finger langsam sinken
+            val target = flightTarget
+            playerVy = if (target != null) {
+                ((target - PLAYER_SIZE / 2 - playerY) * 10f).coerceIn(-FLY_SPEED, FLY_SPEED)
+            } else {
+                min(max(playerVy, 0f) + GRAVITY * 0.15f * dt, 0.45f) // Schwung nach oben verfällt sofort
+            }
+            playerY += playerVy * dt
+            if (playerY < FLY_CEILING) { playerY = FLY_CEILING; playerVy = 0f }
+        } else {
+            playerVy += GRAVITY * dt
+            playerY += playerVy * dt
+        }
         // Boden: Erdboden oder Oberseite eines blauen Pfeilers unter dem Spieler
         var support = GROUND_Y
         for (o in obstacles) {
@@ -399,7 +494,7 @@ class GameWorld(private val random: Random = Random.Default) {
             if (jumpsUsed > 0 && playerVy > 0.3f) burst(PLAYER_X + PLAYER_SIZE / 2, support, 6, hue = 300)
             playerY = floor
             playerVy = 0f
-            jumpsUsed = 0
+            jumpsUsed = if (isFlying) MAX_JUMPS else 0
             rotation = (Math.round(rotation / 90f) * 90f) % 360f
         } else {
             rotation = (rotation + 360f * dt * 1.4f) % 360f
@@ -419,6 +514,7 @@ class GameWorld(private val random: Random = Random.Default) {
             if (phase != Phase.PLAYING) return false
         }
 
+        if (activeGoodie == Goodie.MAGNET) pullCoins(dt)
         collectCoins()
 
         // Kollision (mit etwas Toleranz zugunsten des Spielers)
@@ -434,11 +530,13 @@ class GameWorld(private val random: Random = Random.Default) {
                     Kind.GRAVITY -> if (!o.used) { flipGravity(o); return false }
                     Kind.SHAFT_UP, Kind.SHAFT_DOWN -> if (!o.used) { enterShaft(o); return false }
                     Kind.ORB -> deflect = o
-                    Kind.PLATFORM -> if (playerY + PLAYER_SIZE <= o.top + LAND_TOLERANCE) continue else { die(); return true }
-                    else -> { die(); return true }
+                    Kind.PLATFORM -> if (playerY + PLAYER_SIZE <= o.top + LAND_TOLERANCE) continue else { if (!hit(o)) return true }
+                    else -> if (!hit(o)) return true
                 }
             }
         }
+        smashed.forEach { obstacles.remove(it) }
+        smashed.clear()
         deflect?.let {
             obstacles.remove(it)
             reflected += Reflected(it.x, (it.top + it.bottom) / 2)
@@ -458,6 +556,34 @@ class GameWorld(private val random: Random = Random.Default) {
         shaftBlend = if (shaftBlend < sTarget) min(sTarget, shaftBlend + dt / 0.8f) else max(sTarget, shaftBlend - dt / 0.8f)
     }
 
+    private val smashed = mutableListOf<Obstacle>()
+
+    /** Zusammenstoß mit [o]. Mit Schutzschild wird das Hindernis zertrümmert (true = weiterleben). */
+    private fun hit(o: Obstacle): Boolean {
+        if (!isShielded) { die(); return false }
+        if (o !in smashed) {
+            smashed += o
+            burst(o.x + o.width / 2, (max(o.top, 0f) + o.bottom) / 2, 18, hue = 300, power = 1.3f)
+            emit(Event.SHIELD_SMASH)
+        }
+        return true
+    }
+
+    /** Münzmagnet: Münzen in der Nähe fliegen zum Spieler. */
+    private fun pullCoins(dt: Float) {
+        val cx = PLAYER_X + PLAYER_SIZE / 2
+        val cy = playerY + PLAYER_SIZE / 2
+        for (g in coinList) {
+            val dx = cx - g.x
+            val dy = cy - g.y
+            if (g.x > cx + MAGNET_RANGE || g.x < cx - 0.3f) continue
+            val dist = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(0.001f)
+            val step = min(dist, MAGNET_PULL * dt)
+            g.x += dx / dist * step
+            g.y += dy / dist * step
+        }
+    }
+
     private fun collectCoins() {
         val cx = PLAYER_X + PLAYER_SIZE / 2
         val cy = playerY + PLAYER_SIZE / 2
@@ -471,6 +597,10 @@ class GameWorld(private val random: Random = Random.Default) {
                     lives++
                     lifeFlash = FLASH_TIME
                     emit(Event.EXTRA_LIFE)
+                }
+                if (coins % COINS_PER_GOODIE == 0 && goodieReady == null) {
+                    goodieReady = Goodie.entries[random.nextInt(Goodie.entries.size)]
+                    emit(Event.GOODIE_READY)
                 }
                 burst(g.x, g.y, 12, hue = 50)
             }
@@ -594,9 +724,15 @@ class GameWorld(private val random: Random = Random.Default) {
                 )
             }
             if (b.dying > 2.0f) {
-                phase = Phase.WON
                 timeSinceDeath = 0f
-                emit(Event.WON)
+                activeGoodie = null
+                if (world < WORLD_COUNT - 1) {
+                    phase = Phase.WORLD_CLEAR
+                    emit(Event.WORLD_CLEAR)
+                } else {
+                    phase = Phase.WON
+                    emit(Event.WON)
+                }
             }
             return
         }
@@ -942,6 +1078,8 @@ class GameWorld(private val random: Random = Random.Default) {
         nextSpawnX = 1000f
     }
 
+    internal fun giveGoodieForTest(g: Goodie) { goodieReady = g }
+
     internal fun setDistanceForTest(d: Float) {
         distance = d
         maxDistance = max(maxDistance, d)
@@ -1014,6 +1152,15 @@ class GameWorld(private val random: Random = Random.Default) {
         // Richtungswechsel: mindestens so viele normale Muster dazwischen, Gewicht bei der Zufallsauswahl
         const val MIN_PATTERNS_BETWEEN_SPECIALS = 2
         const val SPECIAL_WEIGHT = 8f
+
+        // Welten und Goodies
+        const val WORLD_COUNT = 5
+        const val COINS_PER_GOODIE = 20
+        const val GOODIE_DURATION = 10f
+        const val FLY_SPEED = 1.6f
+        const val FLY_CEILING = 0.03f
+        const val MAGNET_RANGE = 1.0f
+        const val MAGNET_PULL = 2.6f
 
         // Endboss
         const val BOSS_DISTANCE = MAX_LEVEL * LEVEL_DISTANCE // nach Level 10

@@ -23,11 +23,42 @@ Sammle Münzen (je +25 Punkte). Der Rekord wird lokal gespeichert.
 Nach einer lila Wand läuft man nach links und die Hindernisse kommen von links. Level und Punkte zählen normal weiter.
 Nach einem Zusammenstoß geht es wieder in normaler Lage los.
 
+### Goodies
+
+Alle **20 Münzen** gibt es ein zufälliges Goodie. Es erscheint als runde Taste **unten links** und wird ausgelöst,
+wann du willst. Jedes Goodie wirkt **10 Sekunden** und blinkt in den letzten 2 Sekunden.
+
+| Goodie | Symbol | Wirkung |
+|---|---|---|
+| Fliegen | Flügel | Finger auf dem Display halten: der Spieler fliegt auf die Höhe des Fingers. Ohne Finger sinkt er langsam. |
+| Unverwundbar | Schild | Zusammenstöße schaden nicht, die Hindernisse zerplatzen. |
+| Münzmagnet | Magnet | Münzen in der Nähe fliegen zum Spieler. |
+
+Ein noch nicht ausgelöstes Goodie bleibt bei einem Zusammenstoß erhalten und wird mitgespeichert.
+
+### Welten
+
+| Welt | Aussehen | Endgegner |
+|---|---|---|
+| 1 Neon-Stadt | Synthwave-Sonne, Gitterboden | der Wächter |
+| 2 Urwald | Palmen, Lianen, Glühwürmchen | die Würgeblume |
+| 3 Antarktis | Polarlicht, Eisberge, Schneefall | der Frostkristall |
+| 4 Mond | Erde am Himmel, Krater | das Mutterschiff (UFO) |
+| 5 Candyland | Zuckerwatte, Lutscher, Zuckerstangen-Boden | der Zuckerkönig (Cupcake) |
+
+Jede Welt hat Level 1–10 und danach ihren Endgegner. **Alle Welten sind gleich schwer**: gleiche Hindernisse,
+gleiche Effekte, gleiche Boss-Angriffe, nur das Aussehen ist anders. Die Signalfarben (orange, blau, cyan, lila,
+gelb, türkis, rote/grüne Kugeln) sind überall gleich. Nach einem Sieg geht es in der nächsten Welt weiter.
+Münzen, Leben, Punkte und Goodie werden mitgenommen. Nach Welt 5 ist das Spiel gewonnen.
+
+Im Menü lassen sich erreichte Welten direkt starten. **In der Debug-APK sind alle Welten freigeschaltet**
+(zum Ausprobieren), in der Store-Version nur die bereits erreichten.
+
 ### Endboss
 
-Nach Level 10 erscheint der **Wächter**. Er schießt rote Kugeln (springen oder ducken) und ab und zu eine grüne.
+Nach Level 10 jeder Welt erscheint ihr Endgegner (in Welt 1 der **Wächter**). Er schießt rote Kugeln (springen oder ducken) und ab und zu eine grüne.
 Wer die grüne Kugel anspringt, schleudert sie zurück. Nach **6 Treffern** ist der Boss besiegt, es gibt 2000 Bonuspunkte
-und das Spiel ist gewonnen. Je weniger Leben der Boss hat, desto schneller und wilder greift er an.
+und es geht in die nächste Welt. Je weniger Leben der Boss hat, desto schneller und wilder greift er an.
 
 ### Sound
 

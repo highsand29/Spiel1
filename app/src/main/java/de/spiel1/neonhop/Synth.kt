@@ -21,6 +21,7 @@ object Synth {
     enum class Sfx {
         JUMP, DOUBLE_JUMP, COIN, CRASH, GAME_OVER, CHECKPOINT, EXTRA_LIFE, REVERSE, GRAVITY, SHAFT,
         BOSS_APPEAR, BOSS_SHOT, BOSS_HIT, BOSS_DEFEATED, VICTORY,
+        GOODIE_READY, POWER_UP, POWER_DOWN, SMASH,
     }
 
     enum class Track { MAIN, BOSS }
@@ -81,7 +82,7 @@ object Synth {
 
     // ---------------- Soundeffekte ----------------
 
-    fun sfx(s: Sfx): ShortArray = when (s) {
+    fun sfx(s: Sfx): ShortArray = extraSfx(s) ?: when (s) {
         Sfx.JUMP -> Buffer(0.16).apply {
             tone(0.0, 0.16, 0.45, { t -> 320.0 + 2600.0 * t }, { square(it, 0.25) }, decay = 0.12)
         }.toPcm()
@@ -146,6 +147,28 @@ object Synth {
             melody.forEach { (m, t0) -> tone(t0, 0.35, 0.3, { noteHz(m) }, { square(it, 0.25) }, decay = 0.3) }
             listOf(72, 76, 79, 84).forEach { m -> tone(1.05, 1.1, 0.18, { noteHz(m) }, ::saw, attack = 0.02, decay = 1.1) }
         }.toPcm()
+        else -> error("unbekannter Effekt $s")
+    }
+
+    private fun extraSfx(s: Sfx): ShortArray? = when (s) {
+        Sfx.GOODIE_READY -> Buffer(0.55).apply {
+            listOf(79, 84, 88, 91, 96).forEachIndexed { i, m ->
+                tone(i * 0.05, 0.3, 0.22, { noteHz(m) }, ::triangle, decay = 0.25)
+                tone(i * 0.05, 0.3, 0.1, { noteHz(m + 12) }, { square(it, 0.125) }, decay = 0.15)
+            }
+        }.toPcm()
+        Sfx.POWER_UP -> Buffer(0.6).apply {
+            tone(0.0, 0.6, 0.4, { t -> 200.0 * 2.0.pow(t * 5) }, { square(it, 0.25) }, decay = 0.6)
+            tone(0.0, 0.6, 0.2, { t -> 300.0 * 2.0.pow(t * 5) }, ::triangle, decay = 0.6)
+        }.toPcm()
+        Sfx.POWER_DOWN -> Buffer(0.5).apply {
+            tone(0.0, 0.5, 0.35, { t -> 900.0 * 2.0.pow(-t * 5) }, { square(it, 0.25) }, decay = 0.45)
+        }.toPcm()
+        Sfx.SMASH -> Buffer(0.3).apply {
+            noise(0.0, 0.3, 0.8, 0.6, seed = 20, decay = 0.15)
+            tone(0.0, 0.25, 0.4, { t -> 600.0 * exp(-t * 12) + 100.0 }, ::square, decay = 0.15)
+        }.toPcm(1.2)
+        else -> null
     }
 
     // ---------------- Musik ----------------

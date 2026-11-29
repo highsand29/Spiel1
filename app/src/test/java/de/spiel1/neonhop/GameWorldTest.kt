@@ -436,7 +436,7 @@ class GameWorldTest {
         assertTrue(boss.flash >= 0f)
     }
 
-    @Test fun defeatingBossWinsTheGame() {
+    @Test fun defeatingBossClearsTheWorld() {
         val w = playing()
         w.reachBoss()
         val boss = w.boss!!
@@ -448,11 +448,10 @@ class GameWorldTest {
             val orb = w.obstacles.firstOrNull { it.kind == GameWorld.Kind.ORB }
             if (orb != null && orb.x < PLAYER_X + 0.3f && orb.x > PLAYER_X && w.jumpsUsed == 0) w.pressJump()
             w.update(dt)
-            if (w.phase == Phase.WON) won = true
+            if (w.phase == Phase.WORLD_CLEAR) won = true
         }
         assertTrue("Boss sollte besiegt sein (HP: ${boss.hp})", won)
         assertTrue(w.canRestart || w.timeSinceDeath < GameWorld.RESTART_DELAY)
-        assertNull("Nach dem Sieg gibt es nichts fortzusetzen", w.savedRun())
         assertTrue("Bonus für den Sieg", w.score >= GameWorld.BOSS_BONUS)
     }
 
@@ -513,5 +512,187 @@ class GameWorldTest {
             assertEquals(2, towers.size)
             towers.forEach { assertTrue("Höhe ${it.height}", it.height in 0.22f..0.28f) }
         }
+    }
+
+    // ---------- Goodies ----------
+
+    private fun GameWorld.feedCoins(n: Int) = repeat(n) {
+        coinList += GameWorld.Coin(PLAYER_X + PLAYER_SIZE / 2, playerY + PLAYER_SIZE / 2)
+        update(dt)
+    }
+
+    @Test fun every20CoinsAGoodieBecomesReady() {
+        val w = playing()
+        w.feedCoins(19)
+        assertNull(w.goodieReady)
+        w.feedCoins(1)
+        assertNotNull(w.goodieReady)
+        assertTrue(Event.GOODIE_READY in w.events)
+    }
+
+    @Test fun goodieRunsTenSecondsThenEnds() {
+        val w = playing()
+        w.giveGoodieForTest(GameWorld.Goodie.MAGNET)
+        assertTrue(w.activateGoodie())
+        assertNull("Taste ist danach leer", w.goodieReady)
+        assertEquals(GameWorld.Goodie.MAGNET, w.activeGoodie)
+        assertFalse("nicht zweimal gleichzeitig", w.activateGoodie())
+        w.runTo(w.distance + 0.01f)
+        var ended = false
+        repeat(60 * 11) { w.placeObstacleForTest(Obstacle.block(1000f, 0.1f, 0.1f)); w.update(dt); if (Event.GOODIE_END in w.events) ended = true; w.events.clear() }
+        assertTrue(ended)
+        assertNull(w.activeGoodie)
+    }
+
+    @Test fun flyingFollowsFingerHeightAndCannotJump() {
+        val w = playing()
+        w.giveGoodieForTest(GameWorld.Goodie.FLY)
+        w.activateGoodie()
+        assertFalse("beim Fliegen kein Sprung", w.pressJump())
+        w.setFlightTarget(0.35f)
+        repeat(90) { w.placeObstacleForTest(Obstacle.block(1000f, 0.1f, 0.1f)); w.update(dt) }
+        assertEquals(0.35f, w.playerY + PLAYER_SIZE / 2, 0.01f)
+        w.setFlightTarget(0.0f) // ganz nach oben: bleibt im Bild
+        repeat(90) { w.update(dt) }
+        assertTrue(w.playerY >= GameWorld.FLY_CEILING - 1e-4f)
+        // Finger weg: langsam sinken, nicht fallen
+        w.setFlightTarget(null)
+        val y0 = w.playerY
+        repeat(30) { w.update(dt) }
+        assertTrue(w.playerY > y0)
+        assertTrue(w.playerY - y0 < 0.2f)
+    }
+
+    @Test fun flyingOverATallTowerWorks() {
+        val w = playing()
+        w.giveGoodieForTest(GameWorld.Goodie.FLY)
+        w.activateGoodie()
+        w.setFlightTarget(0.3f)
+        w.placeObstacleForTest(Obstacle.block(PLAYER_X + 0.8f, 0.1f, 0.4f))
+        repeat(120) { assertFalse(w.update(dt)) }
+    }
+
+    @Test fun afterFlightTheJumpWorksAgain() {
+        val w = playing()
+        w.giveGoodieForTest(GameWorld.Goodie.FLY)
+        w.activateGoodie()
+        repeat((60 * 10.5f).toInt()) { w.placeObstacleForTest(Obstacle.block(1000f, 0.1f, 0.1f)); w.update(dt) }
+        assertNull(w.activeGoodie)
+        repeat(60) { w.update(dt) }
+        assertTrue(w.pressJump())
+    }
+
+    @Test fun shieldSmashesObstaclesInsteadOfLosingALife() {
+        val w = playing()
+        w.giveGoodieForTest(GameWorld.Goodie.SHIELD)
+        w.activateGoodie()
+        w.placeObstacleForTest(Obstacle.block(PLAYER_X + 0.2f, 0.06f, 0.2f))
+        w.obstacles += Obstacle.hanging(PLAYER_X + 0.6f, 0.2f, 0.03f)
+        repeat(90) { assertFalse(w.update(dt)) }
+        assertEquals(START_LIVES, w.lives)
+        assertTrue(Event.SHIELD_SMASH in w.events)
+        assertTrue(w.obstacles.none { it.x < PLAYER_X + 0.5f && it.x + it.width > PLAYER_X })
+    }
+
+    @Test fun shieldStillTriggersDirectionChanges() {
+        val w = playing()
+        w.giveGoodieForTest(GameWorld.Goodie.SHIELD)
+        w.activateGoodie()
+        w.placeObstacleForTest(Obstacle.reverse(PLAYER_X + 0.3f))
+        repeat(40) { w.update(dt) }
+        assertTrue(w.mirrored)
+    }
+
+    @Test fun magnetPullsCoinsThePlayerWouldMiss() {
+        val w = playing()
+        w.giveGoodieForTest(GameWorld.Goodie.MAGNET)
+        w.activateGoodie()
+        w.placeObstacleForTest(Obstacle.block(1000f, 0.1f, 0.1f))
+        w.coinList += GameWorld.Coin(PLAYER_X + 0.7f, 0.25f) // weit oben, ohne Magnet unerreichbar
+        val before = w.coins
+        repeat(60) { w.update(dt) }
+        assertEquals(before + 1, w.coins)
+    }
+
+    @Test fun withoutMagnetHighCoinIsMissed() {
+        val w = playing()
+        w.placeObstacleForTest(Obstacle.block(1000f, 0.1f, 0.1f))
+        w.coinList += GameWorld.Coin(PLAYER_X + 0.7f, 0.25f)
+        val before = w.coins
+        repeat(60) { w.update(dt) }
+        assertEquals(before, w.coins)
+    }
+
+    @Test fun readyGoodieSurvivesCrashButActiveOneEnds() {
+        val w = playing()
+        w.giveGoodieForTest(GameWorld.Goodie.MAGNET)
+        w.activateGoodie()
+        w.giveGoodieForTest(GameWorld.Goodie.FLY)
+        w.crash()
+        w.waitAndTap()
+        assertNull(w.activeGoodie)
+        assertEquals(GameWorld.Goodie.FLY, w.goodieReady)
+        assertEquals(GameWorld.Goodie.FLY, w.savedRun()!!.goodie)
+    }
+
+    // ---------- Welten ----------
+
+    private fun GameWorld.beatBoss() {
+        startBossForTest()
+        update(dt)
+        val b = boss!!
+        b.hp = 1
+        reflected += GameWorld.Reflected(bossX - 0.1f, bossY)
+        repeat(60 * 4) { obstacles.removeAll { it.kind == GameWorld.Kind.SHOT }; update(dt) }
+    }
+
+    @Test fun beatingABossLeadsToTheNextWorld() {
+        val w = playing()
+        w.feedCoins(7)
+        w.beatBoss()
+        assertEquals(Phase.WORLD_CLEAR, w.phase)
+        assertTrue(Event.WORLD_CLEAR in w.events)
+        val scoreBefore = w.score
+        val saved = w.savedRun()!!
+        assertEquals("Spielstand zeigt auf die nächste Welt", 1, saved.world)
+        w.waitAndTap()
+        assertEquals(Phase.PLAYING, w.phase)
+        assertEquals(1, w.world)
+        assertEquals(1, w.level)
+        assertEquals(7, w.coins)
+        assertTrue("Punkte bleiben erhalten", w.score >= scoreBefore)
+    }
+
+    @Test fun lastWorldEndsTheGame() {
+        val w = GameWorld(Random(4)).apply { setViewport(2000f, 1000f) }
+        w.start(GameWorld.WORLD_COUNT - 1)
+        assertEquals(GameWorld.WORLD_COUNT - 1, w.world)
+        w.beatBoss()
+        assertEquals(Phase.WON, w.phase)
+        assertNull(w.savedRun())
+    }
+
+    @Test fun worldsAreEquallyHard() {
+        // gleiche Zufallsfolge -> exakt gleiche Hindernisse in jeder Welt
+        val layouts = (0 until GameWorld.WORLD_COUNT).map { world ->
+            val w = GameWorld(Random(11)).apply { setViewport(2000f, 1000f); effects = false; start(world) }
+            repeat(60 * 30) { if (w.phase != Phase.PLAYING) return@repeat; w.update(dt) }
+            w.obstacles.map { Triple(it.kind, it.width, it.height) }
+        }
+        layouts.forEach { assertEquals(layouts[0], it) }
+    }
+
+    @Test fun savedRunRestoresWorldBonusAndGoodie() {
+        val w = playing()
+        w.beatBoss()
+        w.waitAndTap()
+        w.giveGoodieForTest(GameWorld.Goodie.SHIELD)
+        w.runTo(CHECKPOINT_DISTANCE + 1f)
+        val saved = w.savedRun()!!
+        val w2 = newWorld()
+        w2.resumeRun(saved)
+        assertEquals(1, w2.world)
+        assertEquals(GameWorld.Goodie.SHIELD, w2.goodieReady)
+        assertEquals(w.score, w2.score)
     }
 }
