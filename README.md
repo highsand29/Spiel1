@@ -5,8 +5,19 @@ Ein minimalistischer Endless Runner für Android im Neon- bzw. Synthwave-Stil. E
 ![Screenshot](docs/screenshot.png)
 
 **Steuerung:** Tippen = Springen, Halten = höher springen, nochmal tippen in der Luft = Doppelsprung.
-Weiche den magentafarbenen Blöcken aus, laufe unter den cyanfarbenen Balken durch und sammle goldene Diamanten (je +25 Punkte).
+Weiche den magentafarbenen Blöcken aus, laufe unter den cyanfarbenen Balken durch und sammle Münzen (je +25 Punkte).
 Orange Türme sind nur mit Doppelsprung zu schaffen. Der Rekord wird lokal gespeichert.
+
+### Leben, Münzen und Speicherpunkte
+
+- Du startest mit **5 Leben**. Alle **10 Münzen** gibt es ein Extraleben (höchstens 9).
+- Zweimal pro Level läufst du durch ein **grünes Tor**, einen Speicherpunkt.
+- Bei einem Zusammenstoß verlierst du ein Leben und startest am letzten Speicherpunkt neu.
+  **Münzen und Punkte bleiben erhalten.**
+- Erst wenn alle Leben weg sind, ist das Spiel vorbei (Game Over).
+- Wenn du die App schließt, wird der Spielstand gesichert. Beim nächsten Start geht es am letzten Speicherpunkt weiter.
+  Über „Neues Spiel“ fängst du von vorne an.
+- Während des Spiels gibt es keine Texte mitten im Bild, nur kleine Anzeigen am Rand (Leben, Münzen, Level, Punkte).
 
 ### Level
 

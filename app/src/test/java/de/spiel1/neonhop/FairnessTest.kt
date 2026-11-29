@@ -78,7 +78,8 @@ class FairnessTest {
             w.placeObstacleForTest(GameWorld.Obstacle(1000f, 0.1f, 0.1f))
             w.update(1 / 60f)
             maxLevel = maxOf(maxLevel, w.level)
-            if (w.levelUpTimer > 0f) sawBanner = true
+            if (GameWorld.Event.LEVEL_UP in w.events) sawBanner = true
+            w.events.clear()
         }
         assertTrue("Level erreicht: $maxLevel", maxLevel >= 5)
         assertTrue(sawBanner)

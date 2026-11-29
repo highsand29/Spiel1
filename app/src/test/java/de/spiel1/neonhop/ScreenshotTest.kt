@@ -34,16 +34,34 @@ class ScreenshotTest {
         repeat(10) { w.update(1 / 60f) }
     }
 
-    @Test fun levelUp() = shoot { w ->
+    /** Kurz vor einem Speicherpunkt-Tor, mit Münzen und Extraleben im Zähler. */
+    @Test fun checkpoint() = shoot { w ->
         w.start()
-        w.placePatternsForTest(listOf(GameWorld.Pattern.TALL, GameWorld.Pattern.STAIRS), atLevel = 5, startX = 0.9f)
-        w.setDistanceForTest(4 * GameWorld.LEVEL_DISTANCE - 0.01f) // knapp vor Level 5
-        repeat(3) { w.update(1 / 60f) }
+        w.placePatternsForTest(listOf(GameWorld.Pattern.TALL, GameWorld.Pattern.STAIRS), atLevel = 5, startX = 1.2f)
+        w.setDistanceForTest(4 * GameWorld.LEVEL_DISTANCE + GameWorld.CHECKPOINT_DISTANCE - 0.6f)
+        repeat(13) {
+            w.coinList += GameWorld.Coin(GameWorld.PLAYER_X + 0.035f, GameWorld.GROUND_Y - 0.035f)
+            w.update(1 / 60f)
+        }
+    }
+
+    @Test fun crashed() = shoot { w ->
+        w.start()
+        crash(w)
     }
 
     @Test fun gameOver() = shoot { w ->
         w.start()
+        repeat(GameWorld.START_LIVES - 1) {
+            crash(w)
+            w.pressJump(); w.releaseJump() // am Speicherpunkt weiter
+        }
+        crash(w) // letztes Leben
+    }
+
+    private fun crash(w: GameWorld) {
         w.placeObstacleForTest(GameWorld.Obstacle(GameWorld.PLAYER_X + 0.3f, 0.06f, 0.1f))
-        repeat(90) { w.update(1 / 60f) }
+        while (w.phase == GameWorld.Phase.PLAYING) w.update(1 / 60f)
+        repeat(70) { w.update(1 / 60f) }
     }
 }
