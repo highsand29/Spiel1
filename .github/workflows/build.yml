@@ -1,0 +1,47 @@
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Tests + Debug-APK
+        run: ./gradlew testDebugUnitTest assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neonhop-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+      # Signiertes App Bundle für den Play Store – nur wenn die Secrets gesetzt sind.
+      - name: Signiertes Release-Bundle
+        if: env.KEYSTORE_BASE64 != ''
+        env:
+          NEONHOP_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          NEONHOP_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          NEONHOP_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > upload-keystore.jks
+          NEONHOP_KEYSTORE_PATH=upload-keystore.jks ./gradlew bundleRelease
+          rm upload-keystore.jks
+
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('app/build/outputs/bundle/release/*.aab') != ''
+        with:
+          name: neonhop-release-aab
+          path: app/build/outputs/bundle/release/app-release.aab

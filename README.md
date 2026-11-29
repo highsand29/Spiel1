@@ -1,0 +1,78 @@
+# Neon Hop
+
+Ein minimalistischer Endless Runner für Android im Neon- bzw. Synthwave-Stil. Er ist mit Kotlin und Jetpack Compose gebaut, alle Grafiken werden im Code gezeichnet.
+
+![Screenshot](docs/screenshot.png)
+
+**Steuerung:** Tippen = Springen, Halten = höher springen, nochmal tippen in der Luft = Doppelsprung.
+Weiche den magentafarbenen Blöcken aus, laufe unter den cyanfarbenen Balken durch und sammle goldene Diamanten (je +25 Punkte).
+Das Tempo steigt stetig an. Der Rekord wird lokal gespeichert.
+
+## Projektaufbau
+
+| Datei | Inhalt |
+|---|---|
+| `app/src/main/java/de/spiel1/neonhop/GameWorld.kt` | Komplette Spiellogik (Physik, Hindernisse, Punkte), ohne Android-Abhängigkeiten |
+| `app/src/main/java/de/spiel1/neonhop/GameScreen.kt` | Darstellung (Compose Canvas), Eingabe, Spielschleife, Rekord |
+| `app/src/main/java/de/spiel1/neonhop/MainActivity.kt` | Einstiegspunkt, Vollbild |
+| `app/src/test/.../GameWorldTest.kt` | Unit-Tests der Spiellogik |
+| `app/src/test/.../ScreenshotTest.kt` | Rendert Spielszenen als Bilder (Paparazzi) |
+
+## Bauen
+
+Voraussetzungen: JDK 17 oder neuer und das Android SDK (am einfachsten über Android Studio).
+
+```bash
+./gradlew testDebugUnitTest      # Tests
+./gradlew assembleDebug          # APK zum direkten Installieren: app/build/outputs/apk/debug/app-debug.apk
+./gradlew recordPaparazziDebug   # Screenshots neu rendern -> app/src/test/snapshots/images
+./gradlew bundleRelease          # App Bundle (.aab) für den Play Store
+```
+
+Zum Ausprobieren auf dem Handy: die Debug-APK aufs Gerät kopieren und installieren
+(„Installation aus unbekannten Quellen“ erlauben) oder `adb install app-debug.apk` verwenden.
+
+Jeder Push baut automatisch über GitHub Actions. Die APK liegt dann unter *Actions → Build → Artifacts*.
+
+## Veröffentlichung im Google Play Store
+
+### 1. Upload-Schlüssel erstellen (einmalig, gut aufbewahren!)
+
+```bash
+keytool -genkeypair -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 \
+        -validity 10000 -alias upload
+```
+
+Lege dann im Projektordner eine Datei `keystore.properties` an. Sie wird nicht committet.
+
+```properties
+storeFile=upload-keystore.jks
+storePassword=DEIN_PASSWORT
+keyAlias=upload
+keyPassword=DEIN_PASSWORT
+```
+
+Danach erzeugt `./gradlew bundleRelease` ein signiertes `app/build/outputs/bundle/release/app-release.aab`.
+
+**Alternativ über GitHub Actions:** Lege unter *Settings → Secrets and variables → Actions* diese Secrets an:
+`KEYSTORE_BASE64` (Ausgabe von `base64 -w0 upload-keystore.jks`), `KEYSTORE_PASSWORD`, `KEY_ALIAS` und `KEY_PASSWORD`.
+Dann baut jeder Push zusätzlich das signierte `.aab` als Artifact.
+
+### 2. Vor dem ersten Upload prüfen
+
+- **`applicationId`** in `app/build.gradle.kts` (derzeit `de.spiel1.neonhop`): Sie muss weltweit eindeutig sein und lässt sich nach dem ersten Upload **nie mehr ändern**. Nimm am besten eine Domain, die dir gehört, oder deinen Namen, z. B. `de.deinname.neonhop`.
+- Bei jedem Update `versionCode` um 1 erhöhen und `versionName` anpassen.
+
+### 3. Play Console
+
+1. Entwicklerkonto auf <https://play.google.com/console> anlegen (einmalig 25 USD, Identitätsprüfung nötig).
+2. *App erstellen* → Name „Neon Hop“, Typ *Spiel*, *Kostenlos*.
+3. Pflichtangaben unter *App-Inhalte*:
+   - **Datenschutzerklärung (URL):** Das Spiel sammelt keine Daten. Eine URL ist trotzdem Pflicht, eine kurze Seite (z. B. über GitHub Pages) genügt.
+   - **Datensicherheit:** „Es werden keine Nutzerdaten erhoben oder geteilt.“
+   - Altersfreigabe (IARC-Fragebogen), Zielgruppe, Werbung: „enthält keine Werbung“.
+4. *Store-Eintrag*: Kurz- und Langbeschreibung, App-Icon 512×512 px, Feature-Grafik 1024×500 px und mindestens 2 Screenshots.
+5. *Testen → Geschlossener Test*: das `.aab` hochladen. **Wichtig für neue private Entwicklerkonten:** Google verlangt vor der Produktion einen geschlossenen Test mit mindestens 12 Testern über 14 Tage.
+6. Danach *Produktion* → Release erstellen → zur Prüfung einreichen.
+
+Play App Signing ist Standard: Google verwaltet den endgültigen App-Schlüssel, du signierst nur mit deinem Upload-Schlüssel.
