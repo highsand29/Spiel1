@@ -58,6 +58,7 @@ import de.spiel1.neonhop.GameWorld.Companion.GROUND_Y
 import de.spiel1.neonhop.GameWorld.Companion.PLAYER_SIZE
 import de.spiel1.neonhop.GameWorld.Companion.PLAYER_X
 import de.spiel1.neonhop.GameWorld.Event
+import de.spiel1.neonhop.GameWorld.Kind
 import de.spiel1.neonhop.GameWorld.Phase
 import kotlin.math.abs
 import kotlin.math.cos
@@ -70,6 +71,8 @@ private val Gold = Color(0xFFFFD84A)
 private val Orange = Color(0xFFFF7A1A)
 private val Green = Color(0xFF3DFF8B)
 private val HeartRed = Color(0xFFFF3B6B)
+private val Blue = Color(0xFF4D8BFF)
+private val Violet = Color(0xFFB45CFF)
 
 private const val PREFS = "neonhop"
 private const val KEY_BEST = "best"
@@ -147,6 +150,7 @@ fun GameScreen(world: GameWorld = remember { GameWorld() }) {
                             savedRun = null
                         }
                         Event.CHECKPOINT, Event.EXTRA_LIFE -> save()
+                        Event.REVERSE -> haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         Event.LEVEL_UP -> Unit
                     }
                 }
@@ -257,7 +261,7 @@ private fun Overlay(
                 title = "NEON HOP",
                 lines = listOf(
                     "Tippen = Springen · Halten = höher · 2× = Doppelsprung",
-                    "Orange Türme nur mit Doppelsprung!",
+                    "Orange: Doppelsprung · Blau: draufspringen · Lila: Richtungswechsel",
                     "${GameWorld.COINS_PER_LIFE} Münzen = 1 Extraleben · grüne Tore = Speicherpunkte",
                     "",
                     if (savedRun != null) "Tippe, um weiterzuspielen" else "Tippe, um zu starten",
@@ -390,15 +394,24 @@ private fun DrawScope.drawFlag(foot: Offset, h: Float, color: Color) {
 private fun DrawScope.drawWorld(world: GameWorld, stars: List<Triple<Float, Float, Float>>) {
     val u = size.height // 1 Einheit = Bildschirmhöhe
     val t = world.time
-    val scroll = world.distance
+    val scroll = world.scroll
+
+    /**
+     * Logische x-Position (Einheiten) -> Bildschirm-x (Pixel). Nach einem Richtungswechsel wird
+     * gespiegelt gezeichnet (man läuft nach links); [GameWorld.cameraOffset] sorgt für den weichen Schwenk.
+     */
+    fun sx(x: Float, w: Float = 0f): Float =
+        ((if (world.mirrored) world.viewWidth - x - w else x) + world.cameraOffset) * u
+
+    fun posMod(v: Float, m: Float) = ((v % m) + m) % m
 
     // Himmel
     drawRect(Brush.verticalGradient(listOf(Background, Color(0xFF1B0638), Color(0xFF3A0A4A)), endY = GROUND_Y * u))
 
     // Sterne mit Parallaxe
-    for ((sx, sy, depth) in stars) {
-        val x = ((sx * size.width - scroll * u * (0.05f + depth * 0.1f)) % size.width + size.width) % size.width
-        val twinkle = 0.5f + 0.5f * sin(t * (1f + depth * 3f) + sx * 40f)
+    for ((starX, sy, depth) in stars) {
+        val x = posMod(starX * size.width - scroll * u * (0.05f + depth * 0.1f), size.width)
+        val twinkle = 0.5f + 0.5f * sin(t * (1f + depth * 3f) + starX * 40f)
         drawCircle(Color.White.copy(alpha = 0.25f + 0.5f * twinkle * depth), radius = 1f + depth * 2.5f, center = Offset(x, sy * u))
     }
 
@@ -412,29 +425,31 @@ private fun DrawScope.drawWorld(world: GameWorld, stars: List<Triple<Float, Floa
     drawRect(Color(0xFF12002A), Offset(0f, groundTop), Size(size.width, size.height - groundTop))
     val horizonX = size.width / 2
     val spacing = 0.12f * u
-    val offset = (scroll * u) % spacing
+    val offset = posMod(scroll * u, spacing)
     var gx = -offset - size.width
     while (gx < size.width * 2) {
         val bottomX = horizonX + (gx - horizonX) * 2.2f
         drawLine(Magenta.copy(alpha = 0.35f), Offset(gx, groundTop), Offset(bottomX, size.height), strokeWidth = 2f)
         gx += spacing
     }
-    var row = 0
-    while (row < 6) {
-        val p = ((row + (scroll * 4f) % 1f) / 6f)
+    for (row in 0 until 6) {
+        val p = (row + posMod(scroll * 4f, 1f)) / 6f
         val y = groundTop + (size.height - groundTop) * p * p
         drawLine(Magenta.copy(alpha = 0.15f + 0.4f * p), Offset(0f, y), Offset(size.width, y), strokeWidth = 2f)
-        row++
     }
     glowLine(Cyan, Offset(0f, groundTop), Offset(size.width, groundTop))
 
-    // Speicherpunkt-Tore: das zuletzt erreichte (leuchtet) und das nächste
-    drawCheckpoint(PLAYER_X + (world.checkpointDistance - world.distance), u, reached = true, t)
-    drawCheckpoint(PLAYER_X + (world.nextCheckpointDistance - world.distance), u, reached = false, t)
+    // Speicherpunkt-Tore: das zuletzt erreichte (leuchtet) und das nächste.
+    // Während des Kameraschwenks ausgeblendet, damit sie nicht springen.
+    val gateAlpha = (1f - abs(world.cameraOffset) / 0.5f).coerceIn(0f, 1f)
+    if (gateAlpha > 0f) {
+        drawCheckpoint(sx(PLAYER_X + (world.checkpointDistance - world.distance)), u, reached = true, t, gateAlpha)
+        drawCheckpoint(sx(PLAYER_X + (world.nextCheckpointDistance - world.distance)), u, reached = false, t, gateAlpha)
+    }
 
     // Münzen (drehen sich)
     for (g in world.coinList) {
-        val c = Offset(g.x * u, (g.y + 0.008f * sin(t * 5f + g.x * 10f)) * u)
+        val c = Offset(sx(g.x), (g.y + 0.008f * sin(t * 5f + g.x * 10f)) * u)
         val r = GameWorld.COIN_RADIUS * u
         val squash = 0.25f + 0.75f * abs(cos(t * 4f + g.x * 7f))
         drawCircle(Gold.copy(alpha = 0.22f), r * 2.2f, c)
@@ -444,47 +459,95 @@ private fun DrawScope.drawWorld(world: GameWorld, stars: List<Triple<Float, Floa
 
     // Hindernisse
     for (o in world.obstacles) {
-        val tl = Offset(o.x * u, o.top() * u)
-        val sz = Size(o.width * u, (o.bottom() - o.top()) * u)
-        // Cyan = Balken (unten durch), Orange = Turm (Doppelsprung), Magenta = normaler Block
-        val color = when {
-            o.floating -> Cyan
-            o.height > 0.22f -> Orange
-            else -> Magenta
+        val tl = Offset(sx(o.x, o.width), o.top * u)
+        val sz = Size(o.width * u, o.height * u)
+        when (o.kind) {
+            Kind.REVERSE -> drawReverseWall(tl, sz, t, o.used)
+            Kind.PLATFORM -> {
+                // Blau mit hellem "Deckel": hier darf man draufspringen
+                drawRoundRect(Blue.copy(alpha = 0.18f), tl - Offset(6f, 6f), Size(sz.width + 12f, sz.height + 12f), CornerRadius(10f))
+                drawRoundRect(Blue.copy(alpha = 0.35f), tl, sz, CornerRadius(6f))
+                drawRoundRect(Blue, tl, sz, CornerRadius(6f), style = Stroke(width = 4f))
+                glowLine(Color.White, tl, tl + Offset(sz.width, 0f))
+            }
+            else -> {
+                // Cyan = kommt von oben (drunter durch), Orange = Turm (Doppelsprung), Magenta = normaler Block
+                val color = when {
+                    o.kind == Kind.BAR || o.kind == Kind.HANGING -> Cyan
+                    o.height > 0.22f -> Orange
+                    else -> Magenta
+                }
+                drawRoundRect(color.copy(alpha = 0.18f), tl - Offset(6f, 6f), Size(sz.width + 12f, sz.height + 12f), CornerRadius(10f))
+                drawRoundRect(color.copy(alpha = 0.35f), tl, sz, CornerRadius(6f))
+                drawRoundRect(color, tl, sz, CornerRadius(6f), style = Stroke(width = 4f))
+                if (o.kind == Kind.HANGING) {
+                    // Zacken an der Unterkante: "nicht hineinspringen"
+                    val teeth = (sz.width / (0.03f * u)).toInt().coerceAtLeast(2)
+                    val tw = sz.width / teeth
+                    val path = Path()
+                    for (i in 0 until teeth) {
+                        val x0 = tl.x + i * tw
+                        path.moveTo(x0, tl.y + sz.height)
+                        path.lineTo(x0 + tw / 2, tl.y + sz.height + 0.02f * u)
+                        path.lineTo(x0 + tw, tl.y + sz.height)
+                        path.close()
+                    }
+                    drawPath(path, color)
+                }
+            }
         }
-        drawRoundRect(color.copy(alpha = 0.18f), tl - Offset(6f, 6f), Size(sz.width + 12f, sz.height + 12f), CornerRadius(10f))
-        drawRoundRect(color.copy(alpha = 0.35f), tl, sz, CornerRadius(6f))
-        drawRoundRect(color, tl, sz, CornerRadius(6f), style = Stroke(width = 4f))
     }
 
     // Spieler
     if (world.phase != Phase.GAME_OVER && world.phase != Phase.CRASHED) {
         val ps = PLAYER_SIZE * u
-        val tl = Offset(PLAYER_X * u, world.playerY * u)
+        val dir = if (world.mirrored) -1f else 1f // Laufrichtung auf dem Bildschirm
+        val tl = Offset(sx(PLAYER_X, PLAYER_SIZE), world.playerY * u)
         val center = tl + Offset(ps / 2, ps / 2)
-        // Schweif
+        // Schweif (hinter dem Spieler)
         for (i in 1..5) {
             drawRoundRect(
                 Cyan.copy(alpha = 0.10f * (6 - i) / 5f),
-                tl - Offset(i * ps * 0.35f, 0f), Size(ps, ps), CornerRadius(ps * 0.2f),
+                tl - Offset(dir * i * ps * 0.35f, 0f), Size(ps, ps), CornerRadius(ps * 0.2f),
             )
         }
-        rotate(world.rotation, center) {
+        rotate(dir * world.rotation, center) {
             drawRoundRect(Cyan.copy(alpha = 0.25f), tl - Offset(8f, 8f), Size(ps + 16f, ps + 16f), CornerRadius(ps * 0.3f))
             drawRoundRect(Color(0xFF0B2B3A), tl, Size(ps, ps), CornerRadius(ps * 0.2f))
             drawRoundRect(Cyan, tl, Size(ps, ps), CornerRadius(ps * 0.2f), style = Stroke(width = 5f))
-            drawCircle(Cyan, ps * 0.14f, center + Offset(ps * 0.18f, -ps * 0.1f))
+            drawCircle(Cyan, ps * 0.14f, center + Offset(dir * ps * 0.18f, -ps * 0.1f)) // Auge schaut in Laufrichtung
         }
     }
 
     // Partikel
     for (p in world.particles) {
         val a = (p.life / p.maxLife).coerceIn(0f, 1f)
-        drawCircle(Color.hsv(((p.hue % 360) + 360f) % 360f, 0.8f, 1f, alpha = a), (3f + 5f * a), Offset(p.x * u, p.y * u))
+        drawCircle(Color.hsv(((p.hue % 360) + 360f) % 360f, 0.8f, 1f, alpha = a), (3f + 5f * a), Offset(sx(p.x), p.y * u))
     }
 
     // Kurzes rotes Aufblitzen beim Tod
     if (world.deathFlash > 0f) drawRect(Magenta.copy(alpha = 0.35f * world.deathFlash))
+}
+
+/** Lila Wand über die ganze Höhe mit Pfeilen in beide Richtungen. */
+private fun DrawScope.drawReverseWall(tl: Offset, sz: Size, t: Float, used: Boolean) {
+    val a = if (used) 0.45f else 1f
+    val pulse = 0.5f + 0.5f * sin(t * 8f)
+    drawRect(Violet.copy(alpha = (0.12f + 0.12f * pulse) * a), tl - Offset(sz.width, 0f), Size(sz.width * 3, sz.height))
+    drawRect(Violet.copy(alpha = 0.45f * a), tl, sz)
+    drawRect(Violet.copy(alpha = a), tl, sz, style = Stroke(width = 4f))
+    // Doppelpfeile ‹ › übereinander
+    val cx = tl.x + sz.width / 2
+    val s = sz.width * 0.35f
+    var y = sz.height * 0.08f + tl.y.coerceAtLeast(0f)
+    while (y < tl.y + sz.height - s) {
+        val p = Path().apply {
+            moveTo(cx - s * 0.2f, y - s); lineTo(cx - s * 1.0f, y); lineTo(cx - s * 0.2f, y + s)
+            moveTo(cx + s * 0.2f, y - s); lineTo(cx + s * 1.0f, y); lineTo(cx + s * 0.2f, y + s)
+        }
+        drawPath(p, Color.White.copy(alpha = 0.85f * a), style = Stroke(width = 3f))
+        y += s * 4.5f
+    }
 }
 
 private fun DrawScope.glowLine(color: Color, a: Offset, b: Offset) {
@@ -493,14 +556,13 @@ private fun DrawScope.glowLine(color: Color, a: Offset, b: Offset) {
     drawLine(color, a, b, strokeWidth = 3f)
 }
 
-/** Leuchtendes Tor am Boden. [xUnits] = Position in Spieleinheiten. */
-private fun DrawScope.drawCheckpoint(xUnits: Float, u: Float, reached: Boolean, t: Float) {
-    val x = xUnits * u
+/** Leuchtendes Tor am Boden. [x] = Bildschirmposition in Pixeln. */
+private fun DrawScope.drawCheckpoint(x: Float, u: Float, reached: Boolean, t: Float, alpha: Float = 1f) {
     if (x < -0.1f * u || x > size.width + 0.1f * u) return
     val ground = GROUND_Y * u
     val h = 0.32f * u
     val pulse = 0.6f + 0.4f * sin(t * 6f)
-    val a = if (reached) 0.9f else 0.35f + 0.2f * pulse
+    val a = (if (reached) 0.9f else 0.35f + 0.2f * pulse) * alpha
     drawRect(
         Brush.verticalGradient(listOf(Color.Transparent, Green.copy(alpha = 0.35f * a)), startY = ground - h, endY = ground),
         Offset(x - 0.03f * u, ground - h), Size(0.06f * u, h),

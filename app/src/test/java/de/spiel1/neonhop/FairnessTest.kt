@@ -75,7 +75,7 @@ class FairnessTest {
                 // Sterben ist hier egal: Fortschritt über Testhilfe weiterlaufen lassen
                 w.start()
             }
-            w.placeObstacleForTest(GameWorld.Obstacle(1000f, 0.1f, 0.1f))
+            w.placeObstacleForTest(GameWorld.Obstacle.block(1000f, 0.1f, 0.1f))
             w.update(1 / 60f)
             maxLevel = maxOf(maxLevel, w.level)
             if (GameWorld.Event.LEVEL_UP in w.events) sawBanner = true

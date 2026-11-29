@@ -1,5 +1,6 @@
 package de.spiel1.neonhop
 
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.random.Random
@@ -16,7 +17,7 @@ class GameWorld(private val random: Random = Random.Default) {
     enum class Phase { MENU, PLAYING, PAUSED, CRASHED, GAME_OVER }
 
     /** Ereignisse für die Oberfläche (Vibration, Speichern, Animationen). */
-    enum class Event { CRASH, GAME_OVER, CHECKPOINT, EXTRA_LIFE, LEVEL_UP }
+    enum class Event { CRASH, GAME_OVER, CHECKPOINT, EXTRA_LIFE, LEVEL_UP, REVERSE }
 
     /** Spielstand, der beim Schließen der App gesichert wird. */
     data class SavedRun(
@@ -40,12 +41,44 @@ class GameWorld(private val random: Random = Random.Default) {
         BAR_BLOCK(6, 0.1f),     // unter dem Balken durch, direkt danach springen
         WIDE(7, 0.15f),     // breiter, hoher Block: weiter Sprung mit gutem Timing
         TALL_DOUBLE(9, 0.2f), // Block und direkt danach ein Turm
+        HANGING(2),               // Pfeiler von oben: drunter durch, nicht hineinspringen
+        PLATFORM(3, 0.1f),        // blauer Pfeiler zum Draufspringen
+        REVERSE(4),               // lila Wand: kehrt die Laufrichtung um
+        HANGING_GATE(5, 0.1f),    // Block unter einem hängenden Pfeiler: durchs "Fenster" hüpfen
+        PLATFORM_STEPS(6, 0.25f), // niedriger, dann hoher blauer Pfeiler (als Treppe benutzen)
+        BLOCK_HANGING(8, 0.15f),  // über einen Block springen, danach tief bleiben
+        PLATFORM_HANGING(8, 0.15f), // auf dem blauen Pfeiler unter einem hängenden durch
     }
 
-    data class Obstacle(var x: Float, val width: Float, val height: Float, val floating: Boolean = false) {
-        /** Oberkante des Hindernisses. Schwebende Balken hängen in der Luft. */
-        fun top(): Float = if (floating) GROUND_Y - FLOAT_GAP - height else GROUND_Y - height
-        fun bottom(): Float = if (floating) GROUND_Y - FLOAT_GAP else GROUND_Y
+    enum class Kind {
+        BLOCK,    // vom Boden, tödlich
+        BAR,      // schwebender Balken, tödlich
+        HANGING,  // hängt von oben, tödlich
+        PLATFORM, // vom Boden, oben begehbar – nur seitlich tödlich
+        REVERSE,  // Wand über die ganze Höhe: kehrt die Richtung um
+    }
+
+    /** Hindernis als Rechteck: [top]/[bottom] in y (nach unten wachsend). */
+    data class Obstacle(
+        var x: Float,
+        val width: Float,
+        val top: Float,
+        val bottom: Float,
+        val kind: Kind = Kind.BLOCK,
+        var used: Boolean = false,
+    ) {
+        val height: Float get() = bottom - top
+
+        companion object {
+            fun block(x: Float, w: Float, h: Float) = Obstacle(x, w, GROUND_Y - h, GROUND_Y)
+            fun bar(x: Float, w: Float, h: Float = 0.05f) =
+                Obstacle(x, w, GROUND_Y - FLOAT_GAP - h, GROUND_Y - FLOAT_GAP, Kind.BAR)
+            /** Hängt von oben herab; [clearance] = freier Raum bis zum Boden. */
+            fun hanging(x: Float, w: Float, clearance: Float) =
+                Obstacle(x, w, CEILING, GROUND_Y - clearance, Kind.HANGING)
+            fun platform(x: Float, w: Float, h: Float) = Obstacle(x, w, GROUND_Y - h, GROUND_Y, Kind.PLATFORM)
+            fun reverse(x: Float, w: Float = 0.05f) = Obstacle(x, w, CEILING, GROUND_Y, Kind.REVERSE)
+        }
     }
 
     data class Coin(var x: Float, val y: Float, var collected: Boolean = false)
@@ -72,6 +105,18 @@ class GameWorld(private val random: Random = Random.Default) {
         private set
     var rotation = 0f
         private set
+
+    // Laufrichtung. Die Logik rechnet immer "vorwärts" (Hindernisse kommen von rechts);
+    // bei [mirrored] wird die Welt nur gespiegelt gezeichnet, d. h. man läuft nach links.
+    var mirrored = false
+        private set
+    /** Kameraschwenk nach einem Richtungswechsel (in Einheiten, läuft gegen 0). */
+    var cameraOffset = 0f
+        private set
+    /** Physische Kameraposition – für den Hintergrund (Sterne, Gitter). */
+    var scroll = 0f
+        private set
+    private var patternsSinceReverse = 0
 
     // Fortschritt
     var speed = START_SPEED
@@ -172,6 +217,9 @@ class GameWorld(private val random: Random = Random.Default) {
         playerVy = 0f
         jumpsUsed = 0
         rotation = 0f
+        mirrored = false
+        cameraOffset = 0f
+        patternsSinceReverse = 0
         distance = checkpointDistance
         speed = checkpointSpeed
         deathFlash = 0f
@@ -229,6 +277,12 @@ class GameWorld(private val random: Random = Random.Default) {
         val dx = speed * dt
         val levelBefore = level
         distance += dx
+        scroll += if (mirrored) -dx else dx
+        if (cameraOffset != 0f) {
+            // weicher Schwenk (exponentiell), am Ende auf 0 einrasten
+            cameraOffset *= kotlin.math.exp(-dt * 7f)
+            if (abs(cameraOffset) < 0.002f) cameraOffset = 0f
+        }
         maxDistance = max(maxDistance, distance)
         if (level > levelBefore) emit(Event.LEVEL_UP)
         // Speicherpunkt erreicht?
@@ -241,11 +295,20 @@ class GameWorld(private val random: Random = Random.Default) {
         }
 
         // Spielerphysik
+        val pad = PLAYER_SIZE * 0.15f
+        val prevBottom = playerY + PLAYER_SIZE
         playerVy += GRAVITY * dt
         playerY += playerVy * dt
-        val floor = GROUND_Y - PLAYER_SIZE
+        // Boden: normalerweise der Erdboden, sonst die Oberseite eines blauen Pfeilers unter dem Spieler
+        var support = GROUND_Y
+        for (o in obstacles) {
+            if (o.kind == Kind.PLATFORM && PLAYER_X + PLAYER_SIZE - pad > o.x && PLAYER_X + pad < o.x + o.width &&
+                prevBottom <= o.top + LAND_TOLERANCE
+            ) support = min(support, o.top)
+        }
+        val floor = support - PLAYER_SIZE
         if (playerY >= floor) {
-            if (jumpsUsed > 0 && playerVy > 0.3f) burst(PLAYER_X + PLAYER_SIZE / 2, GROUND_Y, 6, hue = 300)
+            if (jumpsUsed > 0 && playerVy > 0.3f) burst(PLAYER_X + PLAYER_SIZE / 2, support, 6, hue = 300)
             playerY = floor
             playerVy = 0f
             jumpsUsed = 0
@@ -281,18 +344,49 @@ class GameWorld(private val random: Random = Random.Default) {
         }
 
         // Kollision (mit etwas Toleranz zugunsten des Spielers)
-        val pad = PLAYER_SIZE * 0.15f
         val pl = PLAYER_X + pad
         val pr = PLAYER_X + PLAYER_SIZE - pad
         val pt = playerY + pad
         val pb = playerY + PLAYER_SIZE - pad
         for (o in obstacles) {
-            if (pr > o.x && pl < o.x + o.width && pb > o.top() && pt < o.bottom()) {
-                die()
-                return true
+            if (pr > o.x && pl < o.x + o.width && pb > o.top && pt < o.bottom) {
+                when (o.kind) {
+                    Kind.REVERSE -> if (!o.used) { reverseDirection(o); return false }
+                    // auf dem blauen Pfeiler stehen ist erlaubt
+                    Kind.PLATFORM -> if (playerY + PLAYER_SIZE <= o.top + LAND_TOLERANCE) continue else { die(); return true }
+                    else -> { die(); return true }
+                }
             }
         }
         return false
+    }
+
+    /**
+     * Gegen eine lila Wand gelaufen: Die Welt wird um den Spieler gespiegelt. Was hinter ihm lag,
+     * verschwindet; was vor ihm lag (inkl. der Wand), liegt jetzt hinter ihm. Der Kameraschwenk
+     * sorgt dafür, dass nichts auf dem Bildschirm springt.
+     */
+    private fun reverseDirection(wall: Obstacle) {
+        val axis = 2 * PLAYER_X + PLAYER_SIZE // Spiegelachse = Mitte des Spielers (verdoppelt)
+        // Hinter dem Spieler liegende Hindernisse würden sonst direkt vor ihm auftauchen -> entfernen
+        val behind = obstacles.filter { it !== wall && it.x + it.width <= PLAYER_X + PLAYER_SIZE * 0.5f }
+        behind.forEach { burst(it.x + it.width / 2, (it.top.coerceAtLeast(0f) + it.bottom) / 2, 6, hue = 280) }
+        obstacles.removeAll(behind)
+        obstacles.forEach { it.x = axis - it.x - it.width }
+        wall.used = true
+        wall.x -= 0.02f
+        coinList.removeAll { it.x <= PLAYER_X + PLAYER_SIZE * 0.5f }
+        coinList.forEach { it.x = axis - it.x }
+        particles.forEach { it.x = axis - it.x; it.vx = -it.vx }
+        nextSpawnX = max(nextSpawnX, viewWidth + 0.4f)
+        patternsSinceReverse = 0
+
+        // Auf dem Bildschirm verschiebt sich durch Spiegeln + gespiegeltes Zeichnen alles um delta.
+        val delta = viewWidth - axis
+        mirrored = !mirrored
+        cameraOffset += if (mirrored) -delta else delta
+        emit(Event.REVERSE)
+        burst(PLAYER_X + PLAYER_SIZE, playerY + PLAYER_SIZE / 2, 25, hue = 280, power = 1.3f)
     }
 
     private fun die() {
@@ -311,15 +405,22 @@ class GameWorld(private val random: Random = Random.Default) {
 
     private fun spawnPattern() {
         val pattern = pickPattern()
+        patternsSinceReverse = if (pattern == Pattern.REVERSE) 0 else patternsSinceReverse + 1
         val end = addPattern(pattern, nextSpawnX, difficulty)
         nextSpawnX = end + gapAfter(pattern, difficulty, random.nextFloat())
     }
 
     /** Zufälliges Muster aus den freigeschalteten. Neue Muster kommen mit der Zeit häufiger. */
     private fun pickPattern(): Pattern {
-        val unlocked = Pattern.entries.filter { it.minLevel <= level }
+        val unlocked = Pattern.entries.filter {
+            it.minLevel <= level && (it != Pattern.REVERSE || patternsSinceReverse >= 4)
+        }
         val weights = unlocked.map { p ->
-            if (p == Pattern.SINGLE) max(0.6f, 3f - 0.3f * level) else 1f + 0.15f * (level - p.minLevel)
+            when (p) {
+                Pattern.SINGLE -> max(0.6f, 3f - 0.3f * level)
+                Pattern.REVERSE -> 0.5f // selten
+                else -> 1f + 0.15f * (level - p.minLevel)
+            }
         }
         var r = random.nextFloat() * weights.sum()
         for ((i, p) in unlocked.withIndex()) {
@@ -339,7 +440,10 @@ class GameWorld(private val random: Random = Random.Default) {
     /** Baut ein Muster ab Position [x] und gibt dessen rechtes Ende zurück. */
     private fun addPattern(p: Pattern, x: Float, d: Float): Float {
         fun rnd(from: Float, to: Float) = from + random.nextFloat() * (to - from)
-        fun block(bx: Float, w: Float, h: Float) { obstacles += Obstacle(bx, w, h) }
+        fun block(bx: Float, w: Float, h: Float) { obstacles += Obstacle.block(bx, w, h) }
+        fun coinRow(from: Float, to: Float, y: Float, n: Int) {
+            for (i in 0 until n) coinList += Coin(from + (to - from) * (i + 0.5f) / n, y)
+        }
         return when (p) {
             Pattern.SINGLE -> {
                 val w = rnd(0.05f, 0.10f + 0.05f * d)
@@ -358,7 +462,7 @@ class GameWorld(private val random: Random = Random.Default) {
             }
             Pattern.BAR -> {
                 val w = rnd(0.25f, 0.5f + 0.3f * d)
-                obstacles += Obstacle(x, w, 0.05f, floating = true)
+                obstacles += Obstacle.bar(x, w)
                 coinList += Coin(x + w / 2, GROUND_Y - PLAYER_SIZE * 0.6f)
                 x + w
             }
@@ -380,7 +484,7 @@ class GameWorld(private val random: Random = Random.Default) {
             Pattern.BAR_BLOCK -> {
                 val w = rnd(0.3f, 0.45f)
                 val gap = rnd(0.28f, 0.36f) - 0.04f * d
-                obstacles += Obstacle(x, w, 0.05f, floating = true)
+                obstacles += Obstacle.bar(x, w)
                 coinList += Coin(x + w / 2, GROUND_Y - PLAYER_SIZE * 0.6f)
                 block(x + w + gap, 0.06f, rnd(0.06f, 0.09f))
                 x + w + gap + 0.06f
@@ -399,6 +503,60 @@ class GameWorld(private val random: Random = Random.Default) {
                 block(x + gap, 0.07f, rnd(0.26f, 0.29f))
                 coinList += Coin(x + gap / 2, GROUND_Y - 0.3f)
                 x + gap + 0.07f
+            }
+            Pattern.HANGING -> {
+                val w = rnd(0.12f, 0.22f + 0.1f * d)
+                val clearance = rnd(0.13f, 0.2f)
+                obstacles += Obstacle.hanging(x, w, clearance)
+                coinList += Coin(x + w / 2, GROUND_Y - PLAYER_SIZE * 0.6f)
+                x + w
+            }
+            Pattern.PLATFORM -> {
+                val w = rnd(0.45f, 0.7f)
+                val h = rnd(0.12f, 0.17f)
+                obstacles += Obstacle.platform(x, w, h)
+                coinRow(x, x + w, GROUND_Y - h - 0.04f, 3)
+                x + w
+            }
+            Pattern.REVERSE -> {
+                obstacles += Obstacle.reverse(x)
+                x + 0.05f
+            }
+            Pattern.HANGING_GATE -> {
+                val w = rnd(0.06f, 0.09f)
+                val h = rnd(0.05f, 0.07f)
+                val clearance = rnd(0.27f, 0.31f) - 0.02f * d
+                block(x, w, h)
+                obstacles += Obstacle.hanging(x - 0.03f, w + 0.06f, clearance)
+                coinList += Coin(x + w / 2, GROUND_Y - h - 0.07f)
+                x + w + 0.03f
+            }
+            Pattern.PLATFORM_STEPS -> {
+                val w1 = rnd(0.28f, 0.34f)
+                val h1 = rnd(0.13f, 0.16f)
+                val gap = rnd(0.1f, 0.14f)
+                val w2 = rnd(0.32f, 0.4f)
+                val h2 = rnd(0.30f, 0.33f)
+                obstacles += Obstacle.platform(x, w1, h1)
+                obstacles += Obstacle.platform(x + w1 + gap, w2, h2)
+                coinRow(x + w1 + gap, x + w1 + gap + w2, GROUND_Y - h2 - 0.04f, 3)
+                x + w1 + gap + w2
+            }
+            Pattern.BLOCK_HANGING -> {
+                val h = rnd(0.08f, 0.11f)
+                block(x, 0.06f, h)
+                val gap = rnd(0.3f, 0.38f)
+                val w = rnd(0.14f, 0.2f)
+                obstacles += Obstacle.hanging(x + 0.06f + gap, w, rnd(0.2f, 0.24f))
+                x + 0.06f + gap + w
+            }
+            Pattern.PLATFORM_HANGING -> {
+                val w = rnd(0.6f, 0.75f)
+                val h = rnd(0.12f, 0.15f)
+                obstacles += Obstacle.platform(x, w, h)
+                obstacles += Obstacle.hanging(x + 0.25f, rnd(0.18f, 0.25f), h + 0.13f)
+                coinRow(x, x + 0.22f, GROUND_Y - h - 0.04f, 2)
+                x + w
             }
         }
     }
@@ -465,13 +623,18 @@ class GameWorld(private val random: Random = Random.Default) {
     internal class Snapshot(
         val playerY: Float, val playerVy: Float, val jumpsUsed: Int, val speed: Float,
         val distance: Float, val obstacles: List<Obstacle>, val phase: Phase, val lives: Int,
+        val mirrored: Boolean, val cameraOffset: Float, val nextSpawnX: Float,
     )
 
-    internal fun snapshot() = Snapshot(playerY, playerVy, jumpsUsed, speed, distance, obstacles.map { it.copy() }, phase, lives)
+    internal fun snapshot() = Snapshot(
+        playerY, playerVy, jumpsUsed, speed, distance, obstacles.map { it.copy() }, phase, lives,
+        mirrored, cameraOffset, nextSpawnX,
+    )
 
     internal fun restore(s: Snapshot) {
         playerY = s.playerY; playerVy = s.playerVy; jumpsUsed = s.jumpsUsed; speed = s.speed
         distance = s.distance; phase = s.phase; lives = s.lives
+        mirrored = s.mirrored; cameraOffset = s.cameraOffset; nextSpawnX = s.nextSpawnX
         events.clear()
         obstacles.clear()
         s.obstacles.forEach { obstacles += it.copy() }
@@ -482,6 +645,10 @@ class GameWorld(private val random: Random = Random.Default) {
         const val PLAYER_X = 0.25f
         const val PLAYER_SIZE = 0.07f
         const val FLOAT_GAP = 0.11f
+        /** Oberkante von Dingen, die "von oben" kommen (über den Bildschirmrand hinaus). */
+        const val CEILING = -0.5f
+        /** Wie tief man in einen blauen Pfeiler "einsinken" darf und trotzdem darauf landet. */
+        const val LAND_TOLERANCE = 0.025f
         const val COIN_RADIUS = 0.018f
         const val COIN_POINTS = 25
 

@@ -5,8 +5,18 @@ Ein minimalistischer Endless Runner für Android im Neon- bzw. Synthwave-Stil. E
 ![Screenshot](docs/screenshot.png)
 
 **Steuerung:** Tippen = Springen, Halten = höher springen, nochmal tippen in der Luft = Doppelsprung.
-Weiche den magentafarbenen Blöcken aus, laufe unter den cyanfarbenen Balken durch und sammle Münzen (je +25 Punkte).
-Orange Türme sind nur mit Doppelsprung zu schaffen. Der Rekord wird lokal gespeichert.
+Sammle Münzen (je +25 Punkte). Der Rekord wird lokal gespeichert.
+
+| Farbe | Hindernis | Was tun? |
+|---|---|---|
+| Magenta | Block | drüberspringen |
+| Orange | Turm | nur mit Doppelsprung |
+| Cyan | Balken / Pfeiler von oben (mit Zacken) | drunter durch, nicht hineinspringen |
+| Blau (heller Deckel) | Pfeiler von unten | draufspringen und darauf laufen, nur seitlich tödlich |
+| Lila (mit ‹ ›) | Wand | kehrt die Laufrichtung um, kostet kein Leben |
+
+Nach einer lila Wand läuft man nach links und die Hindernisse kommen von links. Level und Punkte zählen normal weiter.
+Nach einem Zusammenstoß geht es wieder in normaler Richtung los.
 
 ### Leben, Münzen und Speicherpunkte
 
@@ -33,6 +43,17 @@ Alle ca. 220 Punkte steigt das Level (maximal 10). Mit jedem Level wird es schne
 | 6 | Balken mit Block direkt dahinter |
 | 7 | breite, hohe Blöcke (weiter Sprung) |
 | 9 | Block gefolgt von einem Turm |
+
+Zusätzlich gibt es die neuen Pfeiler:
+
+| Level | Neu |
+|---|---|
+| 2 | Pfeiler von oben |
+| 3 | blauer Pfeiler zum Draufspringen |
+| 4 | lila Wand (Richtungswechsel, selten) |
+| 5 | Block unter einem hängenden Pfeiler: durchs „Fenster“ hüpfen |
+| 6 | blaue Treppe: niedriger, dann hoher Pfeiler |
+| 8 | Block mit hängendem Pfeiler dahinter · blauer Pfeiler mit hängendem darüber |
 
 `FairnessTest` prüft mit einer vollständigen Suche über alle Eingaben, dass jedes Muster und jede Zweier-Kombination
 auch bei Höchsttempo und kleinstem Abstand schaffbar ist.

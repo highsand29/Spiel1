@@ -25,14 +25,14 @@ class GameWorldTest {
     /** Läuft ohne Hindernisse, bis die Strecke erreicht ist. */
     private fun GameWorld.runTo(distance: Float) {
         while (this.distance < distance) {
-            placeObstacleForTest(Obstacle(1000f, 0.1f, 0.1f))
+            placeObstacleForTest(Obstacle.block(1000f, 0.1f, 0.1f))
             update(dt)
         }
     }
 
     /** Lässt den Spieler direkt in einen Block laufen. */
     private fun GameWorld.crash() {
-        placeObstacleForTest(Obstacle(PLAYER_X + 0.1f, 0.06f, 0.1f))
+        placeObstacleForTest(Obstacle.block(PLAYER_X + 0.1f, 0.06f, 0.1f))
         while (phase == Phase.PLAYING) update(dt)
     }
 
@@ -59,7 +59,7 @@ class GameWorldTest {
 
     @Test fun playerLandsAgainAfterJump() {
         val w = playing()
-        w.placeObstacleForTest(Obstacle(100f, 0.1f, 0.1f))
+        w.placeObstacleForTest(Obstacle.block(100f, 0.1f, 0.1f))
         w.pressJump()
         repeat(10) { w.update(dt) }
         assertTrue(w.playerY < GROUND_Y - PLAYER_SIZE)
@@ -70,7 +70,7 @@ class GameWorldTest {
 
     @Test fun jumpingOverBlockSurvives() {
         val w = playing()
-        w.placeObstacleForTest(Obstacle(PLAYER_X + 0.3f, 0.06f, 0.08f))
+        w.placeObstacleForTest(Obstacle.block(PLAYER_X + 0.3f, 0.06f, 0.08f))
         repeat(12) { w.update(dt) }
         w.pressJump()
         repeat(90) { assertFalse(w.update(dt)) }
@@ -79,7 +79,7 @@ class GameWorldTest {
 
     @Test fun walkingUnderFloatingBarSurvives() {
         val w = playing()
-        w.placeObstacleForTest(Obstacle(PLAYER_X + 0.2f, 0.4f, 0.05f, floating = true))
+        w.placeObstacleForTest(Obstacle.bar(PLAYER_X + 0.2f, 0.4f, 0.05f))
         repeat(120) { assertFalse(w.update(dt)) }
     }
 
@@ -197,5 +197,116 @@ class GameWorldTest {
             seen = maxOf(seen, w.obstacles.size)
         }
         assertTrue(seen > 0)
+    }
+
+    // ---------- Pfeiler von oben ----------
+
+    @Test fun walkingUnderHangingPillarSurvives() {
+        val w = playing()
+        w.placeObstacleForTest(Obstacle.hanging(PLAYER_X + 0.3f, 0.2f, clearance = 0.15f))
+        repeat(120) { assertFalse(w.update(dt)) }
+    }
+
+    @Test fun jumpingIntoHangingPillarCrashes() {
+        val w = playing()
+        w.placeObstacleForTest(Obstacle.hanging(PLAYER_X + 0.3f, 0.2f, clearance = 0.15f))
+        repeat(15) { w.update(dt) }
+        w.pressJump() // voller Sprung genau darunter
+        var crashed = false
+        repeat(60) { if (w.update(dt)) crashed = true }
+        assertTrue(crashed)
+    }
+
+    // ---------- blaue Pfeiler zum Draufspringen ----------
+
+    @Test fun playerCanLandAndRunOnPlatform() {
+        val w = playing()
+        val platform = Obstacle.platform(PLAYER_X + 0.3f, 0.5f, 0.12f)
+        w.placeObstacleForTest(platform)
+        repeat(6) { w.update(dt) }
+        w.pressJump()
+        var stoodOnTop = false
+        repeat(150) {
+            assertFalse("auf dem Pfeiler stehen darf nicht tödlich sein", w.update(dt))
+            if (w.jumpsUsed == 0 && kotlin.math.abs(w.playerY + PLAYER_SIZE - platform.top) < 1e-4f) stoodOnTop = true
+        }
+        assertTrue("Spieler sollte auf dem Pfeiler gelandet sein", stoodOnTop)
+        // danach wieder auf dem Boden
+        assertEquals(GROUND_Y - PLAYER_SIZE, w.playerY, 1e-4f)
+    }
+
+    @Test fun canJumpAgainWhileStandingOnPlatform() {
+        val w = playing()
+        w.placeObstacleForTest(Obstacle.platform(PLAYER_X + 0.3f, 1.2f, 0.12f))
+        repeat(6) { w.update(dt) }
+        w.pressJump()
+        repeat(15) { w.update(dt) }
+        w.releaseJump()
+        repeat(60) { assertFalse(w.update(dt)) } // gelandet
+        assertEquals(0, w.jumpsUsed)
+        assertTrue(w.pressJump())
+    }
+
+    @Test fun runningIntoSideOfPlatformCrashes() {
+        val w = playing()
+        w.placeObstacleForTest(Obstacle.platform(PLAYER_X + 0.3f, 0.5f, 0.12f))
+        var crashed = false
+        repeat(120) { if (w.update(dt)) crashed = true }
+        assertTrue(crashed)
+    }
+
+    // ---------- Richtungswechsel ----------
+
+    @Test fun reverseWallFlipsDirectionWithoutLosingALife() {
+        val w = playing()
+        w.placeObstacleForTest(Obstacle.reverse(PLAYER_X + 0.3f))
+        w.obstacles += Obstacle.block(PLAYER_X + 0.9f, 0.06f, 0.1f) // liegt hinter der Wand
+        w.obstacles += Obstacle.block(PLAYER_X - 0.15f, 0.06f, 0.1f) // schon überwunden
+        val distanceBefore = w.distance
+        var frames = 0
+        while (Event.REVERSE !in w.events) {
+            assertFalse(w.update(dt))
+            assertTrue("Wand nicht erreicht", ++frames < 60)
+        }
+        assertTrue(w.mirrored)
+        assertEquals(Phase.PLAYING, w.phase)
+        assertEquals(START_LIVES, w.lives)
+        assertTrue("Level schreitet weiter fort", w.distance > distanceBefore)
+        // Das bereits überwundene Hindernis ist verschwunden, alles andere liegt jetzt hinter dem Spieler
+        assertEquals(2, w.obstacles.size)
+        assertTrue(w.obstacles.all { it.x + it.width < PLAYER_X })
+        assertTrue("vor dem Spieler ist erst mal frei", w.obstacles.none { it.x > PLAYER_X })
+        // Weiterlaufen: die Wand löst nicht erneut aus
+        repeat(120) { assertFalse(w.update(dt)) }
+        assertTrue(w.mirrored)
+    }
+
+    @Test fun secondReverseWallFlipsBack() {
+        val w = playing()
+        w.placeObstacleForTest(Obstacle.reverse(PLAYER_X + 0.3f))
+        repeat(40) { w.update(dt) }
+        assertTrue(w.mirrored)
+        w.obstacles += Obstacle.reverse(PLAYER_X + 0.3f)
+        repeat(40) { w.update(dt) }
+        assertFalse(w.mirrored)
+    }
+
+    @Test fun cameraPanSettlesAfterReverse() {
+        val w = playing()
+        w.placeObstacleForTest(Obstacle.reverse(PLAYER_X + 0.3f))
+        repeat(25) { w.update(dt) }
+        assertTrue(w.cameraOffset != 0f)
+        repeat(90) { w.update(dt) }
+        assertEquals(0f, w.cameraOffset, 1e-6f)
+    }
+
+    @Test fun crashAfterReverseRespawnsInNormalDirection() {
+        val w = playing()
+        w.placeObstacleForTest(Obstacle.reverse(PLAYER_X + 0.3f))
+        repeat(40) { w.update(dt) }
+        assertTrue(w.mirrored)
+        w.crash()
+        w.waitAndTap()
+        assertFalse(w.mirrored)
     }
 }

@@ -45,6 +45,36 @@ class ScreenshotTest {
         }
     }
 
+    /** Hängender Pfeiler, blaue Plattform-Treppe, lila Wand. */
+    @Test fun newPillars() = shoot { w ->
+        w.start()
+        w.effects = false
+        w.placePatternsForTest(
+            listOf(GameWorld.Pattern.HANGING_GATE, GameWorld.Pattern.PLATFORM_STEPS, GameWorld.Pattern.REVERSE),
+            atLevel = 6, startX = 0.55f,
+        )
+        w.update(1 / 60f)
+    }
+
+    /** Nach dem Richtungswechsel: man läuft nach links, Hindernisse kommen von links. */
+    @Test fun reversed() = shoot { w ->
+        w.start()
+        w.effects = false
+        w.placeObstacleForTest(GameWorld.Obstacle.reverse(GameWorld.PLAYER_X + 0.15f))
+        repeat(60) { w.update(1 / 60f) } // Wand berühren, Schwenk abwarten
+        // Hindernisse vor dem Spieler (logisch "vorne" = jetzt links auf dem Bildschirm)
+        w.obstacles += GameWorld.Obstacle.block(GameWorld.PLAYER_X + 0.7f, 0.07f, 0.12f)
+        w.obstacles += GameWorld.Obstacle.platform(GameWorld.PLAYER_X + 1.2f, 0.5f, 0.14f)
+        w.update(1 / 60f)
+    }
+
+    @Test fun reverseWall() = shoot { w ->
+        w.start()
+        w.effects = false
+        w.placePatternsForTest(listOf(GameWorld.Pattern.REVERSE, GameWorld.Pattern.HANGING), atLevel = 4, startX = 0.9f)
+        w.update(1 / 60f)
+    }
+
     @Test fun crashed() = shoot { w ->
         w.start()
         crash(w)
@@ -60,7 +90,7 @@ class ScreenshotTest {
     }
 
     private fun crash(w: GameWorld) {
-        w.placeObstacleForTest(GameWorld.Obstacle(GameWorld.PLAYER_X + 0.3f, 0.06f, 0.1f))
+        w.placeObstacleForTest(GameWorld.Obstacle.block(GameWorld.PLAYER_X + 0.3f, 0.06f, 0.1f))
         while (w.phase == GameWorld.Phase.PLAYING) w.update(1 / 60f)
         repeat(70) { w.update(1 / 60f) }
     }
