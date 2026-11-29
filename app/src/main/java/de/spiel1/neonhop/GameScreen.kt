@@ -139,7 +139,13 @@ private fun Overlay(world: GameWorld, best: Int, newRecord: Boolean, @Suppress("
             Phase.PAUSED -> CenterText("PAUSE", listOf("Tippe, um weiterzuspielen"), null)
             Phase.GAME_OVER -> CenterText(
                 title = "GAME OVER",
-                lines = listOf("Punkte: ${world.score}", if (newRecord) "Neuer Rekord!" else "Rekord: $best", "", "Tippe für eine neue Runde"),
+                lines = listOf(
+                    "Punkte: ${world.score}",
+                    if (newRecord) "Neuer Rekord!" else "Rekord: $best",
+                    "",
+                    // Hinweis erst zeigen, wenn ein Tipp auch wirklich neu startet
+                    if (world.canRestart) "Tippe für eine neue Runde" else " ",
+                ),
                 footer = null,
             )
             Phase.PLAYING -> Unit

@@ -37,6 +37,6 @@ class ScreenshotTest {
     @Test fun gameOver() = shoot { w ->
         w.start()
         w.placeObstacleForTest(GameWorld.Obstacle(GameWorld.PLAYER_X + 0.3f, 0.06f, 0.1f))
-        repeat(40) { w.update(1 / 60f) }
+        repeat(90) { w.update(1 / 60f) }
     }
 }

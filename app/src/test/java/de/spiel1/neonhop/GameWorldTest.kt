@@ -79,14 +79,28 @@ class GameWorldTest {
         assertTrue(seen > 0)
     }
 
+    @Test fun gameOverOnlyAfterCollision() {
+        val w = newWorld(); w.pressJump(); w.releaseJump()
+        w.placeObstacleForTest(GameWorld.Obstacle(1000f, 0.1f, 0.1f))
+        repeat(600) { w.update(1 / 60f); assertEquals(GameWorld.Phase.PLAYING, w.phase) }
+        w.pause(); assertEquals(GameWorld.Phase.PAUSED, w.phase)
+        w.pressJump(); assertEquals(GameWorld.Phase.PLAYING, w.phase)
+    }
+
     @Test fun restartIsBlockedRightAfterDeath() {
         val w = newWorld(); w.pressJump(); w.releaseJump()
         w.placeObstacleForTest(GameWorld.Obstacle(PLAYER_X + 0.1f, 0.06f, 0.1f))
         while (w.phase == GameWorld.Phase.PLAYING) w.update(1 / 60f)
         w.pressJump()
         assertEquals(GameWorld.Phase.GAME_OVER, w.phase)
-        repeat(60) { w.update(1 / 60f) }
+        repeat(50) { w.update(1 / 60f) } // ~0,8 s: noch gesperrt
+        assertFalse(w.canRestart)
+        w.pressJump()
+        assertEquals(GameWorld.Phase.GAME_OVER, w.phase)
+        repeat(15) { w.update(1 / 60f) }
+        assertTrue(w.canRestart)
         w.pressJump()
         assertEquals(GameWorld.Phase.PLAYING, w.phase)
+        assertFalse(w.canRestart)
     }
 }

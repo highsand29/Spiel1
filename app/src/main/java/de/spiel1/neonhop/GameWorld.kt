@@ -56,6 +56,12 @@ class GameWorld(private val random: Random = Random.Default) {
         private set
     var deathFlash = 0f
         private set
+    /** Sekunden seit dem Ende der Runde. */
+    var timeSinceDeath = 0f
+        private set
+
+    /** Erst nach einer kurzen Pause darf eine neue Runde gestartet werden. */
+    val canRestart: Boolean get() = phase == Phase.GAME_OVER && timeSinceDeath >= RESTART_DELAY
 
     val score: Int get() = (distance * 10f).toInt() + gemsCollected * GEM_POINTS
 
@@ -82,6 +88,7 @@ class GameWorld(private val random: Random = Random.Default) {
         distance = 0f
         gemsCollected = 0
         deathFlash = 0f
+        timeSinceDeath = 0f
         nextSpawnX = viewWidth + 0.4f
         phase = Phase.PLAYING
     }
@@ -99,7 +106,7 @@ class GameWorld(private val random: Random = Random.Default) {
         when (phase) {
             Phase.MENU -> { start(); return false }
             // kurze Sperre nach dem Tod, damit hektisches Weitertippen nicht sofort neu startet
-            Phase.GAME_OVER -> { if (deathFlash < 0.3f) start(); return false }
+            Phase.GAME_OVER -> { if (canRestart) start(); return false }
             Phase.PAUSED -> { resume(); return false }
             Phase.PLAYING -> Unit
         }
@@ -123,6 +130,7 @@ class GameWorld(private val random: Random = Random.Default) {
         time += dt
         updateParticles(dt)
         if (deathFlash > 0f) deathFlash = max(0f, deathFlash - dt * 2f)
+        if (phase == Phase.GAME_OVER) timeSinceDeath += dt
         if (phase != Phase.PLAYING) return false
 
         speed = min(MAX_SPEED, speed + ACCELERATION * dt)
@@ -182,6 +190,7 @@ class GameWorld(private val random: Random = Random.Default) {
     private fun die() {
         phase = Phase.GAME_OVER
         deathFlash = 1f
+        timeSinceDeath = 0f
         burst(PLAYER_X + PLAYER_SIZE / 2, playerY + PLAYER_SIZE / 2, 40, hue = 330, power = 1.4f)
     }
 
@@ -269,6 +278,7 @@ class GameWorld(private val random: Random = Random.Default) {
         const val JUMP_VELOCITY = 1.45f
         const val DOUBLE_JUMP_VELOCITY = 1.2f
         const val MAX_JUMPS = 2
+        const val RESTART_DELAY = 1.0f
 
         const val START_SPEED = 0.85f
         const val MAX_SPEED = 2.0f
