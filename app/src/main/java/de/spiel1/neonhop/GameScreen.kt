@@ -54,6 +54,7 @@ private val Background = Color(0xFF07021A)
 private val Cyan = Color(0xFF29F0FF)
 private val Magenta = Color(0xFFFF2BD6)
 private val Gold = Color(0xFFFFD84A)
+private val Orange = Color(0xFFFF7A1A)
 
 private const val PREFS = "neonhop"
 private const val KEY_BEST = "best"
@@ -129,18 +130,37 @@ private fun Overlay(world: GameWorld, best: Int, newRecord: Boolean, @Suppress("
                 Modifier.align(Alignment.TopStart),
                 color = Gold, fontSize = 22.sp, fontFamily = FontFamily.Monospace,
             )
+            Text(
+                "LEVEL ${world.level}",
+                Modifier.align(Alignment.TopCenter),
+                color = Magenta, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
+            )
+        }
+        // Einblendung beim Levelaufstieg
+        if (world.phase == Phase.PLAYING && world.levelUpTimer > 0f) {
+            val a = (world.levelUpTimer / GameWorld.LEVEL_BANNER_TIME).coerceIn(0f, 1f)
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    "LEVEL ${world.level}",
+                    color = Gold.copy(alpha = a), fontSize = (44 + 16 * a).sp,
+                    fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace,
+                )
+                if (world.level == GameWorld.MAX_LEVEL) {
+                    Text("Maximum erreicht!", color = Color.White.copy(alpha = a), fontSize = 18.sp, fontFamily = FontFamily.Monospace)
+                }
+            }
         }
         when (world.phase) {
             Phase.MENU -> CenterText(
                 title = "NEON HOP",
-                lines = listOf("Tippen zum Springen · Halten für höher", "Zweimal tippen = Doppelsprung", "", "Tippe, um zu starten"),
+                lines = listOf("Tippen zum Springen · Halten für höher", "Zweimal tippen = Doppelsprung", "Orange Türme nur mit Doppelsprung!", "", "Tippe, um zu starten"),
                 footer = if (best > 0) "Rekord: $best" else null,
             )
             Phase.PAUSED -> CenterText("PAUSE", listOf("Tippe, um weiterzuspielen"), null)
             Phase.GAME_OVER -> CenterText(
                 title = "GAME OVER",
                 lines = listOf(
-                    "Punkte: ${world.score}",
+                    "Punkte: ${world.score}  ·  Level ${world.level}",
                     if (newRecord) "Neuer Rekord!" else "Rekord: $best",
                     "",
                     // Hinweis erst zeigen, wenn ein Tipp auch wirklich neu startet
@@ -225,7 +245,12 @@ private fun DrawScope.drawWorld(world: GameWorld, stars: List<Triple<Float, Floa
     for (o in world.obstacles) {
         val tl = Offset(o.x * u, o.top() * u)
         val sz = Size(o.width * u, (o.bottom() - o.top()) * u)
-        val color = if (o.floating) Cyan else Magenta
+        // Cyan = Balken (unten durch), Orange = Turm (Doppelsprung), Magenta = normaler Block
+        val color = when {
+            o.floating -> Cyan
+            o.height > 0.22f -> Orange
+            else -> Magenta
+        }
         drawRoundRect(color.copy(alpha = 0.18f), tl - Offset(6f, 6f), Size(sz.width + 12f, sz.height + 12f), CornerRadius(10f))
         drawRoundRect(color.copy(alpha = 0.35f), tl, sz, CornerRadius(6f))
         drawRoundRect(color, tl, sz, CornerRadius(6f), style = Stroke(width = 4f))

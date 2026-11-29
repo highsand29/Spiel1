@@ -14,6 +14,21 @@ class GameWorld(private val random: Random = Random.Default) {
 
     enum class Phase { MENU, PLAYING, PAUSED, GAME_OVER }
 
+    /**
+     * Hindernis-Muster. Jedes wird ab einem bestimmten Level freigeschaltet.
+     * [extraGap] = zusätzliche Erholungszeit (Sekunden) danach, z. B. nach einem Doppelsprung.
+     */
+    enum class Pattern(val minLevel: Int, val extraGap: Float = 0f) {
+        SINGLE(1),          // einzelner Block
+        DOUBLE(2),          // zwei Blöcke hintereinander
+        BAR(3, 0.1f),           // schwebender Balken: unten durchlaufen
+        TALL(4, 0.2f),      // hoher Turm: nur mit Doppelsprung
+        STAIRS(5, 0.1f),    // drei ansteigende Blöcke
+        BAR_BLOCK(6, 0.1f),     // unter dem Balken durch, direkt danach springen
+        WIDE(7, 0.15f),     // breiter, hoher Block: weiter Sprung mit gutem Timing
+        TALL_DOUBLE(9, 0.2f), // Block und direkt danach ein Turm
+    }
+
     data class Obstacle(var x: Float, val width: Float, val height: Float, val floating: Boolean = false) {
         /** Oberkante des Hindernisses. Schwebende Balken hängen in der Luft. */
         fun top(): Float = if (floating) GROUND_Y - FLOAT_GAP - height else GROUND_Y - height
@@ -60,6 +75,16 @@ class GameWorld(private val random: Random = Random.Default) {
     var timeSinceDeath = 0f
         private set
 
+    /** Aktuelles Level (1..[MAX_LEVEL]), steigt mit der zurückgelegten Strecke. */
+    val level: Int get() = min(MAX_LEVEL, 1 + (distance / LEVEL_DISTANCE).toInt())
+
+    /** Zählt nach einem Levelaufstieg herunter (für die Einblendung). */
+    var levelUpTimer = 0f
+        private set
+
+    /** 0 = Level 1, 1 = höchstes Level. */
+    private val difficulty: Float get() = (level - 1f) / (MAX_LEVEL - 1f)
+
     /** Erst nach einer kurzen Pause darf eine neue Runde gestartet werden. */
     val canRestart: Boolean get() = phase == Phase.GAME_OVER && timeSinceDeath >= RESTART_DELAY
 
@@ -89,6 +114,7 @@ class GameWorld(private val random: Random = Random.Default) {
         gemsCollected = 0
         deathFlash = 0f
         timeSinceDeath = 0f
+        levelUpTimer = 0f
         nextSpawnX = viewWidth + 0.4f
         phase = Phase.PLAYING
     }
@@ -133,9 +159,16 @@ class GameWorld(private val random: Random = Random.Default) {
         if (phase == Phase.GAME_OVER) timeSinceDeath += dt
         if (phase != Phase.PLAYING) return false
 
-        speed = min(MAX_SPEED, speed + ACCELERATION * dt)
+        // Tempo steigt bis zur Obergrenze des aktuellen Levels
+        speed = min(levelMaxSpeed(level), speed + ACCELERATION * dt)
         val dx = speed * dt
+        val levelBefore = level
         distance += dx
+        if (level > levelBefore) {
+            levelUpTimer = LEVEL_BANNER_TIME
+            burst(PLAYER_X + PLAYER_SIZE / 2, playerY, 25, hue = 50, power = 1.2f)
+        }
+        if (levelUpTimer > 0f) levelUpTimer = max(0f, levelUpTimer - dt)
 
         // Spielerphysik
         playerVy += GRAVITY * dt
@@ -195,42 +228,104 @@ class GameWorld(private val random: Random = Random.Default) {
     }
 
     private fun spawnPattern() {
-        val difficulty = ((speed - START_SPEED) / (MAX_SPEED - START_SPEED)).coerceIn(0f, 1f)
-        val x = nextSpawnX
-        val roll = random.nextFloat()
-        when {
-            // schwebender Balken: unten durchlaufen (oder ganz hoch drüber)
-            difficulty > 0.25f && roll < 0.18f -> {
-                val w = 0.25f + random.nextFloat() * 0.25f
-                obstacles += Obstacle(x, w, 0.05f, floating = true)
-                gems += Gem(x + w / 2, GROUND_Y - PLAYER_SIZE * 0.6f)
-                nextSpawnX = x + w
-            }
-            // Doppelblock: braucht Doppelsprung oder gutes Timing
-            difficulty > 0.15f && roll < 0.38f -> {
-                val h = 0.06f + random.nextFloat() * 0.05f
-                obstacles += Obstacle(x, 0.06f, h)
-                obstacles += Obstacle(x + 0.22f, 0.06f, h + 0.04f)
-                gems += Gem(x + 0.14f, GROUND_Y - h - 0.22f)
-                nextSpawnX = x + 0.28f
-            }
-            // einzelner Block
-            else -> {
-                val w = 0.05f + random.nextFloat() * (0.05f + 0.05f * difficulty)
-                val h = 0.05f + random.nextFloat() * (0.07f + 0.05f * difficulty)
-                obstacles += Obstacle(x, w, h)
-                if (random.nextFloat() < 0.5f) gems += Gem(x + w / 2, GROUND_Y - h - 0.17f)
-                nextSpawnX = x + w
-            }
-        }
-        // Abstand zum nächsten Muster: schrumpft mit der Schwierigkeit, wächst mit der Geschwindigkeit,
-        // damit die Reaktionszeit fair bleibt.
-        val minGap = speed * (0.75f - 0.2f * difficulty)
-        val extra = speed * random.nextFloat() * (0.9f - 0.4f * difficulty)
-        nextSpawnX += minGap + extra
+        val pattern = pickPattern()
+        val end = addPattern(pattern, nextSpawnX, difficulty)
+        nextSpawnX = end + gapAfter(pattern, difficulty, random.nextFloat())
     }
 
+    /** Zufälliges Muster aus den freigeschalteten. Neue Muster kommen mit der Zeit häufiger. */
+    private fun pickPattern(): Pattern {
+        val unlocked = Pattern.entries.filter { it.minLevel <= level }
+        val weights = unlocked.map { p ->
+            if (p == Pattern.SINGLE) max(0.6f, 3f - 0.3f * level) else 1f + 0.15f * (level - p.minLevel)
+        }
+        var r = random.nextFloat() * weights.sum()
+        for ((i, p) in unlocked.withIndex()) {
+            r -= weights[i]
+            if (r <= 0f) return p
+        }
+        return unlocked.last()
+    }
+
+    /** Abstand bis zum nächsten Muster: schrumpft mit dem Level, wächst mit dem Tempo (Reaktionszeit bleibt fair). */
+    private fun gapAfter(p: Pattern, d: Float, roll: Float): Float {
+        val minGap = speed * (0.75f - 0.3f * d + p.extraGap)
+        val extra = speed * roll * (0.9f - 0.55f * d)
+        return minGap + extra
+    }
+
+    /** Baut ein Muster ab Position [x] und gibt dessen rechtes Ende zurück. */
+    private fun addPattern(p: Pattern, x: Float, d: Float): Float {
+        fun rnd(from: Float, to: Float) = from + random.nextFloat() * (to - from)
+        fun block(bx: Float, w: Float, h: Float) { obstacles += Obstacle(bx, w, h) }
+        return when (p) {
+            Pattern.SINGLE -> {
+                val w = rnd(0.05f, 0.10f + 0.05f * d)
+                val h = rnd(0.05f, 0.12f + 0.06f * d)
+                block(x, w, h)
+                if (random.nextFloat() < 0.5f) gems += Gem(x + w / 2, GROUND_Y - h - 0.17f)
+                x + w
+            }
+            Pattern.DOUBLE -> {
+                val h = rnd(0.06f, 0.11f + 0.03f * d)
+                val gap = 0.22f - 0.04f * d
+                block(x, 0.06f, h)
+                block(x + gap, 0.06f, h + 0.04f)
+                gems += Gem(x + gap / 2 + 0.03f, GROUND_Y - h - 0.22f)
+                x + gap + 0.06f
+            }
+            Pattern.BAR -> {
+                val w = rnd(0.25f, 0.5f + 0.3f * d)
+                obstacles += Obstacle(x, w, 0.05f, floating = true)
+                gems += Gem(x + w / 2, GROUND_Y - PLAYER_SIZE * 0.6f)
+                x + w
+            }
+            Pattern.TALL -> {
+                val w = rnd(0.06f, 0.09f)
+                val h = rnd(0.27f, 0.31f)
+                block(x, w, h)
+                gems += Gem(x + w / 2, GROUND_Y - h - 0.06f)
+                x + w
+            }
+            Pattern.STAIRS -> {
+                val step = 0.2f - 0.03f * d
+                block(x, 0.06f, 0.06f)
+                block(x + step, 0.06f, 0.11f)
+                block(x + 2 * step, 0.06f, 0.16f)
+                gems += Gem(x + 2 * step + 0.03f, GROUND_Y - 0.33f)
+                x + 2 * step + 0.06f
+            }
+            Pattern.BAR_BLOCK -> {
+                val w = rnd(0.3f, 0.45f)
+                val gap = rnd(0.28f, 0.36f) - 0.04f * d
+                obstacles += Obstacle(x, w, 0.05f, floating = true)
+                gems += Gem(x + w / 2, GROUND_Y - PLAYER_SIZE * 0.6f)
+                block(x + w + gap, 0.06f, rnd(0.06f, 0.09f))
+                x + w + gap + 0.06f
+            }
+            Pattern.WIDE -> {
+                val w = rnd(0.3f, 0.4f + 0.1f * d)
+                val h = rnd(0.10f, 0.15f)
+                block(x, w, h)
+                gems += Gem(x + w / 2, GROUND_Y - h - 0.12f)
+                x + w
+            }
+            Pattern.TALL_DOUBLE -> {
+                val h = rnd(0.06f, 0.09f)
+                block(x, 0.06f, h)
+                val gap = rnd(0.45f, 0.55f)
+                block(x + gap, 0.07f, rnd(0.26f, 0.29f))
+                gems += Gem(x + gap / 2, GROUND_Y - 0.3f)
+                x + gap + 0.07f
+            }
+        }
+    }
+
+    /** Partikeleffekte (in Tests abschaltbar, damit Simulationen schneller laufen). */
+    internal var effects = true
+
     private fun burst(x: Float, y: Float, count: Int, hue: Int, power: Float = 1f) {
+        if (!effects) return
         repeat(count) {
             val angle = random.nextFloat() * (2 * Math.PI).toFloat()
             val v = (0.1f + random.nextFloat() * 0.35f) * power
@@ -261,9 +356,38 @@ class GameWorld(private val random: Random = Random.Default) {
         return dx * dx + dy * dy
     }
 
-    // Testhilfe
+    // ---- Testhilfen ----
     internal fun placeObstacleForTest(o: Obstacle) {
         obstacles.clear(); gems.clear(); obstacles += o; nextSpawnX = 1000f
+    }
+
+    /** Legt Muster mit dem kleinstmöglichen Abstand hintereinander (schlimmster Fall). */
+    internal fun placePatternsForTest(patterns: List<Pattern>, atLevel: Int, startX: Float = PLAYER_X + 0.8f) {
+        obstacles.clear(); gems.clear()
+        distance = (atLevel - 1) * LEVEL_DISTANCE
+        speed = levelMaxSpeed(atLevel)
+        var x = startX
+        for (p in patterns) {
+            val end = addPattern(p, x, difficulty)
+            x = end + gapAfter(p, difficulty, roll = 0f)
+        }
+        nextSpawnX = 1000f
+    }
+
+    internal fun setDistanceForTest(d: Float) { distance = d }
+
+    internal class Snapshot(
+        val playerY: Float, val playerVy: Float, val jumpsUsed: Int, val speed: Float,
+        val distance: Float, val obstacles: List<Obstacle>, val phase: Phase,
+    )
+
+    internal fun snapshot() = Snapshot(playerY, playerVy, jumpsUsed, speed, distance, obstacles.map { it.copy() }, phase)
+
+    internal fun restore(s: Snapshot) {
+        playerY = s.playerY; playerVy = s.playerVy; jumpsUsed = s.jumpsUsed; speed = s.speed
+        distance = s.distance; phase = s.phase
+        obstacles.clear()
+        s.obstacles.forEach { obstacles += it.copy() }
     }
 
     companion object {
@@ -282,7 +406,13 @@ class GameWorld(private val random: Random = Random.Default) {
 
         const val START_SPEED = 0.85f
         const val MAX_SPEED = 2.0f
-        const val ACCELERATION = 0.012f
+        const val ACCELERATION = 0.02f
+
+        const val MAX_LEVEL = 10
+        const val LEVEL_DISTANCE = 22f // ≈ 220 Punkte pro Level
+        const val LEVEL_BANNER_TIME = 1.6f
+
+        fun levelMaxSpeed(level: Int): Float = min(MAX_SPEED, START_SPEED + 0.13f * (level - 1))
 
         private const val MAX_PARTICLES = 300
     }

@@ -34,6 +34,13 @@ class ScreenshotTest {
         repeat(10) { w.update(1 / 60f) }
     }
 
+    @Test fun levelUp() = shoot { w ->
+        w.start()
+        w.placePatternsForTest(listOf(GameWorld.Pattern.TALL, GameWorld.Pattern.STAIRS), atLevel = 5, startX = 0.9f)
+        w.setDistanceForTest(4 * GameWorld.LEVEL_DISTANCE - 0.01f) // knapp vor Level 5
+        repeat(3) { w.update(1 / 60f) }
+    }
+
     @Test fun gameOver() = shoot { w ->
         w.start()
         w.placeObstacleForTest(GameWorld.Obstacle(GameWorld.PLAYER_X + 0.3f, 0.06f, 0.1f))

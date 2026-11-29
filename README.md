@@ -6,7 +6,25 @@ Ein minimalistischer Endless Runner für Android im Neon- bzw. Synthwave-Stil. E
 
 **Steuerung:** Tippen = Springen, Halten = höher springen, nochmal tippen in der Luft = Doppelsprung.
 Weiche den magentafarbenen Blöcken aus, laufe unter den cyanfarbenen Balken durch und sammle goldene Diamanten (je +25 Punkte).
-Das Tempo steigt stetig an. Der Rekord wird lokal gespeichert.
+Orange Türme sind nur mit Doppelsprung zu schaffen. Der Rekord wird lokal gespeichert.
+
+### Level
+
+Alle ca. 220 Punkte steigt das Level (maximal 10). Mit jedem Level wird es schneller, die Abstände werden kürzer und neue Hindernisse kommen dazu:
+
+| Level | Neu |
+|---|---|
+| 1 | einzelne Blöcke |
+| 2 | Doppelblöcke |
+| 3 | schwebende Balken (unten durchlaufen) |
+| 4 | orange Türme (Doppelsprung) |
+| 5 | Treppe aus drei Blöcken |
+| 6 | Balken mit Block direkt dahinter |
+| 7 | breite, hohe Blöcke (weiter Sprung) |
+| 9 | Block gefolgt von einem Turm |
+
+`FairnessTest` prüft mit einer vollständigen Suche über alle Eingaben, dass jedes Muster und jede Zweier-Kombination
+auch bei Höchsttempo und kleinstem Abstand schaffbar ist.
 
 ## Projektaufbau
 
