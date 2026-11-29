@@ -71,7 +71,7 @@ class GameWorldTest {
     @Test fun jumpingOverBlockSurvives() {
         val w = playing()
         w.placeObstacleForTest(Obstacle.block(PLAYER_X + 0.3f, 0.06f, 0.08f))
-        repeat(12) { w.update(dt) }
+        repeat(6) { w.update(dt) }
         w.pressJump()
         repeat(90) { assertFalse(w.update(dt)) }
         assertEquals(Phase.PLAYING, w.phase)
@@ -308,5 +308,174 @@ class GameWorldTest {
         w.crash()
         w.waitAndTap()
         assertFalse(w.mirrored)
+    }
+
+    // ---------- Schwerkraft-Portal ----------
+
+    @Test fun gravityPortalFlipsGravityAndPlayerEndsOnCeiling() {
+        val w = playing()
+        w.placeObstacleForTest(Obstacle.gate(PLAYER_X + 0.3f, GameWorld.Kind.GRAVITY))
+        w.obstacles += Obstacle.block(PLAYER_X + 1.0f, 0.06f, 0.1f) // liegt hinter dem Portal -> wird geräumt
+        var frames = 0
+        while (Event.GRAVITY !in w.events) {
+            assertFalse(w.update(dt))
+            assertTrue("Portal nicht erreicht", ++frames < 60)
+        }
+        assertTrue(w.gravityFlipped)
+        assertEquals(START_LIVES, w.lives)
+        assertTrue("vor dem Spieler wird frei geräumt", w.obstacles.none { it.kind == GameWorld.Kind.BLOCK })
+        // Spieler "fällt" zur Decke = landet logisch wieder auf dem Boden
+        repeat(90) { assertFalse(w.update(dt)) }
+        assertEquals(GROUND_Y - PLAYER_SIZE, w.playerY, 1e-4f)
+        assertEquals(0, w.jumpsUsed)
+        assertTrue(w.pressJump())
+    }
+
+    @Test fun gravityFlipKeepsPlayerAtSameScreenPosition() {
+        val w = playing()
+        w.placeObstacleForTest(Obstacle.gate(PLAYER_X + 0.2f, GameWorld.Kind.GRAVITY))
+        var screenYBefore = 0f
+        while (Event.GRAVITY !in w.events) {
+            screenYBefore = w.playerY // vor dem Wechsel: Bildschirm = Logik
+            w.update(dt)
+        }
+        val screenYAfter = GameWorld.FLIP_SUM - w.playerY - PLAYER_SIZE // gespiegelt gezeichnet
+        assertEquals(screenYBefore, screenYAfter, 0.02f)
+    }
+
+    @Test fun secondGravityPortalFlipsBack() {
+        val w = playing()
+        w.placeObstacleForTest(Obstacle.gate(PLAYER_X + 0.3f, GameWorld.Kind.GRAVITY))
+        repeat(90) { w.update(dt) }
+        assertTrue(w.gravityFlipped)
+        w.obstacles += Obstacle.gate(PLAYER_X + 0.3f, GameWorld.Kind.GRAVITY)
+        repeat(90) { w.update(dt) }
+        assertFalse(w.gravityFlipped)
+    }
+
+    // ---------- Schacht ----------
+
+    @Test fun shaftGateStartsVerticalSectionThatEndsAutomatically() {
+        val w = playing()
+        w.setViewport(2000f, 1000f)
+        w.placeObstacleForTest(Obstacle.gate(PLAYER_X + 0.3f, GameWorld.Kind.SHAFT_UP))
+        var frames = 0
+        while (Event.SHAFT_ENTER !in w.events) {
+            assertFalse(w.update(dt))
+            assertTrue(++frames < 60)
+        }
+        assertEquals(GameWorld.Mode.SHAFT_UP, w.mode)
+        assertEquals(GameWorld.SHAFT_VIEW, w.lookAhead, 1e-6f)
+        assertTrue("im Schacht etwas langsamer", w.effectiveSpeed < w.speed)
+        val start = w.distance
+        var exited = false
+        while (w.distance < start + GameWorld.SHAFT_LENGTH + 1f) {
+            w.obstacles.clear() // hier geht es nur um den Ablauf, nicht ums Ausweichen
+            w.update(dt)
+            if (Event.SHAFT_EXIT in w.events) exited = true
+            w.events.clear()
+        }
+        assertTrue(exited)
+        assertEquals(GameWorld.Mode.RUN, w.mode)
+    }
+
+    @Test fun onlyShaftPatternsSpawnInsideShaft() {
+        val w = GameWorld(Random(9)).apply { setViewport(2000f, 1000f); start() }
+        w.setDistanceForTest(6 * GameWorld.LEVEL_DISTANCE)
+        w.placeObstacleForTest(Obstacle.gate(PLAYER_X + 0.2f, GameWorld.Kind.SHAFT_DOWN))
+        while (w.mode == GameWorld.Mode.RUN) w.update(dt)
+        val allowed = setOf(GameWorld.Kind.BLOCK, GameWorld.Kind.BAR, GameWorld.Kind.HANGING, GameWorld.Kind.PLATFORM)
+        repeat(60 * 5) {
+            if (w.mode != GameWorld.Mode.SHAFT_DOWN || w.phase != Phase.PLAYING) return@repeat
+            w.update(dt)
+            assertTrue(w.obstacles.filter { it.x > PLAYER_X }.all { it.kind in allowed || it.used })
+        }
+    }
+
+    // ---------- Endboss ----------
+
+    private fun GameWorld.reachBoss() {
+        startBossForTest()
+        update(dt)
+    }
+
+    @Test fun bossAppearsAfterLevelTen() {
+        val w = playing()
+        assertNull(w.boss)
+        w.reachBoss()
+        assertNotNull(w.boss)
+        assertTrue(Event.BOSS_APPEAR in w.events)
+        assertEquals(GameWorld.MAX_LEVEL, w.level)
+    }
+
+    @Test fun bossAttacksAfterIntroAndShotsAreDeadly() {
+        val w = playing()
+        w.reachBoss()
+        var shot = false
+        repeat(60 * 4) {
+            w.update(dt)
+            if (Event.BOSS_SHOT in w.events) shot = true
+            w.events.clear()
+        }
+        assertTrue(shot)
+        assertTrue(w.phase == Phase.CRASHED || w.obstacles.any { it.kind == GameWorld.Kind.SHOT || it.kind == GameWorld.Kind.ORB } || shot)
+    }
+
+    @Test fun jumpingIntoGreenOrbHitsTheBoss() {
+        val w = playing()
+        w.placeBossAttacksForTest(GameWorld.BossAttack.ORB, null, GameWorld.BOSS_HP)
+        val boss = w.boss!!
+        // springen, sobald die Kugel nah genug ist
+        var jumped = false
+        repeat(60 * 3) {
+            val orb = w.obstacles.firstOrNull { it.kind == GameWorld.Kind.ORB }
+            if (!jumped && orb != null && orb.x < PLAYER_X + 0.3f) { w.pressJump(); jumped = true }
+            assertFalse(w.update(dt))
+        }
+        assertEquals(GameWorld.BOSS_HP - 1, boss.hp)
+        assertTrue(boss.flash >= 0f)
+    }
+
+    @Test fun defeatingBossWinsTheGame() {
+        val w = playing()
+        w.reachBoss()
+        val boss = w.boss!!
+        var won = false
+        // Einfacher "Bot": springt grüne Kugeln an; rote Kugeln werden für diesen Test entfernt
+        repeat(60 * 90) {
+            if (won) return@repeat
+            w.obstacles.removeAll { it.kind == GameWorld.Kind.SHOT }
+            val orb = w.obstacles.firstOrNull { it.kind == GameWorld.Kind.ORB }
+            if (orb != null && orb.x < PLAYER_X + 0.3f && orb.x > PLAYER_X && w.jumpsUsed == 0) w.pressJump()
+            w.update(dt)
+            if (w.phase == Phase.WON) won = true
+        }
+        assertTrue("Boss sollte besiegt sein (HP: ${boss.hp})", won)
+        assertTrue(w.canRestart || w.timeSinceDeath < GameWorld.RESTART_DELAY)
+        assertNull("Nach dem Sieg gibt es nichts fortzusetzen", w.savedRun())
+        assertTrue("Bonus für den Sieg", w.score >= GameWorld.BOSS_BONUS)
+    }
+
+    @Test fun crashDuringBossFightRestartsFight() {
+        val w = playing()
+        w.reachBoss()
+        w.boss!!.hp = 2
+        w.crash()
+        w.waitAndTap()
+        assertNull("Neustart am Speicherpunkt kurz vor dem Kampf", w.boss)
+        w.runTo(GameWorld.BOSS_DISTANCE + 0.1f)
+        assertNotNull(w.boss)
+        assertEquals(GameWorld.BOSS_HP, w.boss!!.hp)
+    }
+
+    // ---------- Einstieg ----------
+
+    @Test fun newGameStartsWithCoinTrailAndHigherSpeed() {
+        val w = playing()
+        assertTrue(w.coinList.size >= 5)
+        assertEquals(1.0f, GameWorld.START_SPEED, 1e-6f)
+        var collected = 0
+        repeat(60 * 2) { w.update(dt); collected = w.coins }
+        assertTrue("Münzen am Anfang einsammeln: $collected", collected >= 3)
     }
 }

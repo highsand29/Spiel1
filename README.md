@@ -15,8 +15,26 @@ Sammle Münzen (je +25 Punkte). Der Rekord wird lokal gespeichert.
 | Blau (heller Deckel) | Pfeiler von unten | draufspringen und darauf laufen, nur seitlich tödlich |
 | Lila (mit ‹ ›) | Wand | kehrt die Laufrichtung um, kostet kein Leben |
 
+| Gelb (⇅) | Schwerkraft-Portal | danach läuft man kopfüber an der Decke, das nächste Portal dreht zurück |
+| Türkis (↑ / ↓) | Schacht-Tor | ca. 9 Sekunden senkrecht: die Wand hoch bzw. runter, Tippen stößt von der Wand ab |
+| Rot (Kugel) | Geschoss des Endbosses | ausweichen |
+| Grün (Kugel) | Energiekugel des Endbosses | anspringen, dann fliegt sie zurück und trifft den Boss |
+
 Nach einer lila Wand läuft man nach links und die Hindernisse kommen von links. Level und Punkte zählen normal weiter.
-Nach einem Zusammenstoß geht es wieder in normaler Richtung los.
+Nach einem Zusammenstoß geht es wieder in normaler Lage los.
+
+### Endboss
+
+Nach Level 10 erscheint der **Wächter**. Er schießt rote Kugeln (springen oder ducken) und ab und zu eine grüne.
+Wer die grüne Kugel anspringt, schleudert sie zurück. Nach **6 Treffern** ist der Boss besiegt, es gibt 2000 Bonuspunkte
+und das Spiel ist gewonnen. Je weniger Leben der Boss hat, desto schneller und wilder greift er an.
+
+### Sound
+
+Musik und Soundeffekte werden komplett im Code erzeugt (`Synth.kt`), es gibt also keine Audiodateien und keine Lizenzfragen.
+Es gibt einen Synthwave-Titel fürs Spiel und einen schnelleren Titel für den Bosskampf.
+Über das Lautsprecher-Symbol (oben rechts in Menü und Pause) lässt sich der Ton ausschalten.
+`./gradlew testDebugUnitTest` legt alle Klänge zum Probehören unter `app/build/audio-preview/` ab.
 
 ### Leben, Münzen und Speicherpunkte
 
@@ -35,28 +53,18 @@ Alle ca. 220 Punkte steigt das Level (maximal 10). Mit jedem Level wird es schne
 
 | Level | Neu |
 |---|---|
-| 1 | einzelne Blöcke |
-| 2 | Doppelblöcke |
-| 3 | schwebende Balken (unten durchlaufen) |
-| 4 | orange Türme (Doppelsprung) |
-| 5 | Treppe aus drei Blöcken |
-| 6 | Balken mit Block direkt dahinter |
-| 7 | breite, hohe Blöcke (weiter Sprung) |
-| 9 | Block gefolgt von einem Turm |
-
-Zusätzlich gibt es die neuen Pfeiler:
-
-| Level | Neu |
-|---|---|
-| 2 | Pfeiler von oben |
-| 3 | blauer Pfeiler zum Draufspringen |
-| 4 | lila Wand (Richtungswechsel, selten) |
-| 5 | Block unter einem hängenden Pfeiler: durchs „Fenster“ hüpfen |
-| 6 | blaue Treppe: niedriger, dann hoher Pfeiler |
-| 8 | Block mit hängendem Pfeiler dahinter · blauer Pfeiler mit hängendem darüber |
+| 1 | einzelne Blöcke mit Münzbögen, Doppelblöcke, Pfeiler von oben |
+| 2 | schwebende Balken, blaue Pfeiler zum Draufspringen |
+| 3 | orange Türme (Doppelsprung), lila Wand (Richtungswechsel) |
+| 4 | Treppe aus drei Blöcken, gelbes Schwerkraft-Portal |
+| 5 | Balken mit Block dahinter, Block unter hängendem Pfeiler, Schacht nach oben |
+| 6 | blaue Treppe, breite hohe Blöcke, Schacht nach unten |
+| 7 | Block mit hängendem Pfeiler dahinter, blauer Pfeiler mit hängendem darüber |
+| 8 | Block gefolgt von einem Turm |
+| nach 10 | Endboss |
 
 `FairnessTest` prüft mit einer vollständigen Suche über alle Eingaben, dass jedes Muster und jede Zweier-Kombination
-auch bei Höchsttempo und kleinstem Abstand schaffbar ist.
+auch bei Höchsttempo und kleinstem Abstand schaffbar ist. Das gilt auch im Schacht und für alle Angriffsfolgen des Endbosses.
 
 ## Projektaufbau
 

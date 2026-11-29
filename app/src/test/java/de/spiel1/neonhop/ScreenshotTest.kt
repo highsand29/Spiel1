@@ -21,7 +21,7 @@ class ScreenshotTest {
         val world = GameWorld(Random(7))
         world.setViewport(2340f, 1080f)
         prepare(world)
-        paparazzi.snapshot { GameScreen(world) }
+        paparazzi.snapshot { GameScreen(world, enableSound = false) }
     }
 
     @Test fun menu() = shoot { }
@@ -73,6 +73,58 @@ class ScreenshotTest {
         w.effects = false
         w.placePatternsForTest(listOf(GameWorld.Pattern.REVERSE, GameWorld.Pattern.HANGING), atLevel = 4, startX = 0.9f)
         w.update(1 / 60f)
+    }
+
+    private fun settle(w: GameWorld, frames: Int) = repeat(frames) { w.update(1 / 60f) }
+
+    /** Kopfüber nach dem Schwerkraft-Portal. */
+    @Test fun gravityFlipped() = shoot { w ->
+        w.start(); w.effects = false
+        w.placeObstacleForTest(GameWorld.Obstacle.gate(GameWorld.PLAYER_X + 0.15f, GameWorld.Kind.GRAVITY))
+        settle(w, 80)
+        w.obstacles += GameWorld.Obstacle.block(GameWorld.PLAYER_X + 0.6f, 0.07f, 0.12f)
+        w.obstacles += GameWorld.Obstacle.hanging(GameWorld.PLAYER_X + 1.1f, 0.2f, 0.16f)
+        w.obstacles += GameWorld.Obstacle.platform(GameWorld.PLAYER_X + 1.5f, 0.5f, 0.14f)
+        w.update(1 / 60f)
+    }
+
+    /** Schacht nach oben: man läuft die Wand hoch. */
+    @Test fun shaftUp() = shoot { w ->
+        w.start(); w.effects = false
+        w.placeObstacleForTest(GameWorld.Obstacle.gate(GameWorld.PLAYER_X + 0.15f, GameWorld.Kind.SHAFT_UP))
+        settle(w, 70)
+        w.obstacles += GameWorld.Obstacle.block(GameWorld.PLAYER_X + 0.35f, 0.07f, 0.12f)
+        w.obstacles += GameWorld.Obstacle.hanging(GameWorld.PLAYER_X + 0.7f, 0.15f, 0.16f)
+        w.pressJump(); settle(w, 8)
+    }
+
+    /** Schacht nach unten. */
+    @Test fun shaftDown() = shoot { w ->
+        w.start(); w.effects = false
+        w.placeObstacleForTest(GameWorld.Obstacle.gate(GameWorld.PLAYER_X + 0.15f, GameWorld.Kind.SHAFT_DOWN))
+        settle(w, 70)
+        w.obstacles += GameWorld.Obstacle.platform(GameWorld.PLAYER_X + 0.4f, 0.3f, 0.12f)
+        w.obstacles += GameWorld.Obstacle.bar(GameWorld.PLAYER_X + 0.85f, 0.3f)
+        w.update(1 / 60f)
+    }
+
+    /** Bosskampf mit roten und grünen Kugeln. */
+    @Test fun boss() = shoot { w ->
+        w.start(); w.effects = false
+        w.startBossForTest()
+        settle(w, 100)
+        w.obstacles.removeAll { it.kind == GameWorld.Kind.SHOT || it.kind == GameWorld.Kind.ORB }
+        w.placeBossAttacksForTest(GameWorld.BossAttack.LOW_HIGH, GameWorld.BossAttack.ORB, 4)
+        settle(w, 20)
+    }
+
+    @Test fun won() = shoot { w ->
+        w.start(); w.effects = false
+        w.startBossForTest()
+        settle(w, 2)
+        w.boss!!.hp = 1
+        w.reflected += GameWorld.Reflected(w.bossX - 0.1f, w.bossY)
+        settle(w, 200)
     }
 
     @Test fun crashed() = shoot { w ->
