@@ -54,6 +54,16 @@ Münzen, Leben, Punkte und Goodie werden mitgenommen. Nach Welt 5 ist das Spiel 
 Im Menü lassen sich erreichte Welten direkt starten. **In der Debug-APK sind alle Welten freigeschaltet**
 (zum Ausprobieren), in der Store-Version nur die bereits erreichten.
 
+### Pause, Highscores und Spielende
+
+- **Pause:** Taste oben rechts (neben den Punkten), die Zurück-Taste oder das Wechseln in eine andere App.
+  Der Pausebildschirm zeigt Punkte, Münzen im Spiel, Leben, Welt/Level und das Münzkonto. Dazu gibt es die Knöpfe
+  **Weiter**, **Shop** (einkaufen während der Pause) und **Spiel abbrechen** (mit Rückfrage), daneben die Highscore-Tabelle.
+- **Highscores:** die 10 besten Spiele mit Punkten, erreichter Welt/Level und Datum. Auch abgebrochene Spiele zählen.
+  Auf der Startseite öffnet der Knopf **REKORDE** die Tabelle.
+- **Nach einem Spiel** (Game Over oder Gewonnen) erscheint erst das Ergebnis, ein Tipp führt dann zurück zum
+  Startbildschirm.
+
 ### Shop und Münzkonto
 
 Jede eingesammelte Münze landet zusätzlich auf dem **Münzkonto**. Der Kontostand steht auf der Startseite neben dem

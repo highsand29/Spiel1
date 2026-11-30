@@ -36,6 +36,8 @@ class GameWorld(private val random: Random = Random.Default) {
         REVERSE, GRAVITY, SHAFT_ENTER, SHAFT_EXIT,
         BOSS_APPEAR, BOSS_SHOT, BOSS_HIT, BOSS_DEFEATED, WORLD_CLEAR, WON,
         GOODIE_READY, GOODIE_START, GOODIE_END, SHIELD_SMASH,
+        /** Spiel im Pausemenü abgebrochen (Ergebnis zählt für die Highscores). */
+        ABORTED,
     }
 
     /** RUN = normal waagerecht. In den Schacht-Modi wird die Welt um 90° gedreht gezeichnet. */
@@ -394,6 +396,19 @@ class GameWorld(private val random: Random = Random.Default) {
         phase = Phase.PLAYING
     }
 
+    /** Zum Startbildschirm: Welt leer räumen, Figur steht wieder am Anfang. */
+    fun goToMenu() {
+        respawn()
+        phase = Phase.MENU
+    }
+
+    /** Laufendes Spiel abbrechen (aus dem Pausemenü). */
+    fun abort() {
+        if (phase != Phase.PLAYING && phase != Phase.PAUSED && phase != Phase.CRASHED) return
+        emit(Event.ABORTED)
+        goToMenu()
+    }
+
     fun pause() {
         if (phase == Phase.PLAYING) phase = Phase.PAUSED
     }
@@ -407,7 +422,8 @@ class GameWorld(private val random: Random = Random.Default) {
         when (phase) {
             Phase.MENU -> { start(); return false }
             Phase.CRASHED -> { if (canRestart) respawn(); return false }
-            Phase.GAME_OVER, Phase.WON -> { if (canRestart) start(); return false }
+            // Nach einem Spiel geht es zurück zum Startbildschirm
+            Phase.GAME_OVER, Phase.WON -> { if (canRestart) goToMenu(); return false }
             Phase.WORLD_CLEAR -> { if (canRestart) nextWorld(); return false }
             Phase.PAUSED -> { resume(); return false }
             Phase.PLAYING -> Unit

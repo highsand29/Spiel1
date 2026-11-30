@@ -133,8 +133,10 @@ class GameWorldTest {
         assertEquals(Phase.GAME_OVER, w.phase)
         assertEquals(0, w.lives)
         assertNull("Nach Game Over gibt es nichts fortzusetzen", w.savedRun())
-        // Neues Spiel: wieder volle Leben, Münzen weg, ganz vorne
+        // Erst zurück zum Startbildschirm, dann neues Spiel: wieder volle Leben, Münzen weg, ganz vorne
         w.waitAndTap()
+        assertEquals(Phase.MENU, w.phase)
+        w.pressJump(); w.releaseJump()
         assertEquals(Phase.PLAYING, w.phase)
         assertEquals(START_LIVES, w.lives)
         assertEquals(0, w.coins)
@@ -715,7 +717,7 @@ class GameWorldTest {
         assertEquals(Phase.PLAYING, w.phase)
     }
 
-    @Test fun afterGameOverWhileFlyingATapStartsNewGame() {
+    @Test fun afterGameOverWhileFlyingATapGoesToMenu() {
         val w = playing()
         repeat(START_LIVES - 1) { w.crash(); w.waitAndTap() }
         w.giveGoodieForTest(GameWorld.Goodie.FLY)
@@ -725,6 +727,8 @@ class GameWorldTest {
         while (w.phase == Phase.PLAYING) w.update(dt)
         assertEquals(Phase.GAME_OVER, w.phase)
         repeat(70) { w.update(dt) }
+        w.tapScreen()
+        assertEquals(Phase.MENU, w.phase)
         w.tapScreen()
         assertEquals(Phase.PLAYING, w.phase)
         assertEquals(START_LIVES, w.lives)
@@ -825,5 +829,59 @@ class GameWorldTest {
         assertEquals(w.distance, d0, 1e-5f)
         assertEquals(w.playerY + w.playerSize / 2, y0, 1e-5f)
         assertTrue("Schweif zeigt die Sprungkurve", w.trail.map { it.second }.distinct().size > 10)
+    }
+
+    // ---------- Startbildschirm und Pause ----------
+
+    @Test fun afterGameOverTapReturnsToStartScreen() {
+        val w = playing()
+        repeat(START_LIVES) { w.crash(); if (w.phase == Phase.CRASHED) w.waitAndTap() }
+        assertEquals(Phase.GAME_OVER, w.phase)
+        w.pressJump()
+        assertEquals("erst das Ergebnis zeigen", Phase.GAME_OVER, w.phase)
+        w.waitAndTap()
+        assertEquals(Phase.MENU, w.phase)
+        assertTrue(w.obstacles.isEmpty())
+        assertNull(w.boss)
+    }
+
+    @Test fun afterWinningTapReturnsToStartScreen() {
+        val w = GameWorld(Random(4)).apply { setViewport(2000f, 1000f) }
+        w.start(GameWorld.WORLD_COUNT - 1)
+        w.beatBoss()
+        assertEquals(Phase.WON, w.phase)
+        w.waitAndTap()
+        assertEquals(Phase.MENU, w.phase)
+    }
+
+    @Test fun pausedGameDoesNotMove() {
+        val w = playing()
+        w.runTo(2f)
+        w.pause()
+        val d = w.distance
+        repeat(120) { w.update(dt) }
+        assertEquals(Phase.PAUSED, w.phase)
+        assertEquals(d, w.distance, 0f)
+        w.resume()
+        w.update(dt)
+        assertTrue(w.distance > d)
+    }
+
+    @Test fun abortingFromPauseGoesToMenuAndReportsIt() {
+        val w = playing()
+        w.runTo(3f)
+        w.pause()
+        w.events.clear()
+        w.abort()
+        assertEquals(Phase.MENU, w.phase)
+        assertTrue(Event.ABORTED in w.events)
+        assertNull("abgebrochenes Spiel kann nicht fortgesetzt werden", w.savedRun())
+    }
+
+    @Test fun abortIsIgnoredOutsideAGame() {
+        val w = newWorld()
+        w.abort()
+        assertEquals(Phase.MENU, w.phase)
+        assertTrue(Event.ABORTED !in w.events)
     }
 }

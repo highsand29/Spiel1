@@ -19,12 +19,13 @@ class ScreenshotTest {
 
     private fun shoot(
         unlockAll: Boolean = false, shop: Boolean = false, tab: Int = 0, profile: Profile? = null,
+        scores: Highscores? = null, scoresOpen: Boolean = false,
         prepare: (GameWorld) -> Unit,
     ) {
         val world = GameWorld(Random(7))
         world.setViewport(2340f, 1080f)
         prepare(world)
-        paparazzi.snapshot { GameScreen(world, enableSound = false, unlockAllWorlds = unlockAll, initialShopOpen = shop, initialShopTab = tab, initialProfile = profile) }
+        paparazzi.snapshot { GameScreen(world, enableSound = false, unlockAllWorlds = unlockAll, initialShopOpen = shop, initialShopTab = tab, initialProfile = profile, initialHighscores = scores, initialScoresOpen = scoresOpen) }
     }
 
     @Test fun menu() = shoot { }
@@ -159,6 +160,28 @@ class ScreenshotTest {
 
     private val shopper = Profile(coins = 487).buySkin(Skin.CUP)!!.buySkin(Skin.EARTH)!!.equipSkin(Skin.CUP)!!
         .buyTrail(Trail.STARS)!!.buyExtra(Extra.SMALL)!!
+
+    private val table = listOf(
+        ScoreEntry(18420, 4, 10, "28.11.26", won = true), ScoreEntry(9310, 2, 6, "29.11.26"), ScoreEntry(5120, 1, 4, "29.11.26"),
+        ScoreEntry(3305, 0, 9, "30.11.26"), ScoreEntry(2210, 0, 7, "30.11.26"), ScoreEntry(1580, 0, 5, "30.11.26"),
+        ScoreEntry(990, 0, 3, "30.11.26"),
+    ).fold(Highscores()) { h, e -> h.add(e).first }
+
+    @Test fun paused() = shoot(profile = shopper, scores = table) { w ->
+        w.start(1); w.effects = false
+        w.setDistanceForTest(2 * GameWorld.LEVEL_DISTANCE + 3f)
+        w.placePatternsForTest(listOf(GameWorld.Pattern.PLATFORM, GameWorld.Pattern.SINGLE), atLevel = 3, startX = 1.4f)
+        w.setDistanceForTest(2 * GameWorld.LEVEL_DISTANCE + 3f)
+        settle(w, 10)
+        w.pause()
+    }
+
+    @Test fun highscoresFromMenu() = shoot(scores = table, scoresOpen = true) { }
+
+    @Test fun pauseButtonInGame() = shoot { w ->
+        w.start(); w.effects = false
+        settle(w, 30)
+    }
 
     @Test fun menuWallet() = shoot(unlockAll = true, profile = shopper) { }
     @Test fun shop() = shoot(unlockAll = true, shop = true, profile = shopper) { }

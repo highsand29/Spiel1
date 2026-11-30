@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -98,6 +99,9 @@ private const val PREFS = "neonhop"
 private const val KEY_BEST = "best"
 private const val KEY_MUTED = "muted"
 private const val KEY_WORLDS = "worlds_unlocked"
+private const val KEY_SCORES = "highscores"
+
+private fun today(): String = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yy"))
 
 /**
  * Alles, was die Anzeige über dem Spielfeld braucht. Weil es eine data class ist,
@@ -148,6 +152,8 @@ fun GameScreen(
     initialShopOpen: Boolean = false,
     initialShopTab: Int = 0,
     initialProfile: Profile? = null,
+    initialHighscores: Highscores? = null,
+    initialScoresOpen: Boolean = false,
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -166,8 +172,13 @@ fun GameScreen(
         profile = p
         prefs.edit().apply { p.encode().forEach { (k, v) -> putString("p_$k", v) } }.apply()
     }
-    // Zurück-Taste schließt den Shop
+    var scoresOpen by remember { mutableStateOf(initialScoresOpen) }
+    var highscores by remember { mutableStateOf(initialHighscores ?: Highscores.decode(prefs.getString(KEY_SCORES, null))) }
+    /** Platz des zuletzt beendeten Spiels in der Tabelle (zum Hervorheben), null = nicht drin. */
+    var lastRank by remember { mutableStateOf<Int?>(null) }
+    // Zurück-Taste: Shop/Tabelle schließen, sonst im Spiel pausieren
     BackHandler(enabled = shopOpen) { shopOpen = false }
+    BackHandler(enabled = !shopOpen && scoresOpen) { scoresOpen = false }
     // In Test-Builds sind alle Welten wählbar, im Store nur die schon erreichten
     val allUnlocked = unlockAllWorlds ?: ((context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0)
     var worldsUnlocked by remember {
@@ -200,12 +211,18 @@ fun GameScreen(
                 last = now
                 world.nextGameExtras = profile.activeExtras()
                 world.update(dt)
-                fun finishRun() {
+                fun finishRun(won: Boolean) {
                     newRecord = world.score > best
                     if (newRecord) {
                         best = world.score
                         prefs.edit().putInt(KEY_BEST, best).apply()
                     }
+                    val (table, rank) = highscores.add(
+                        ScoreEntry(world.score, world.world, if (won) GameWorld.MAX_LEVEL else world.level, today(), won),
+                    )
+                    highscores = table
+                    lastRank = rank
+                    prefs.edit().putString(KEY_SCORES, table.encode()).apply()
                     storeRun(prefs, null)
                     savedRun = null
                 }
@@ -219,9 +236,10 @@ fun GameScreen(
                         }
                         Event.GAME_OVER -> {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            finishRun()
+                            finishRun(won = false)
                         }
-                        Event.WON -> finishRun()
+                        Event.WON -> finishRun(won = true)
+                        Event.ABORTED -> finishRun(won = false)
                         Event.WORLD_CLEAR -> {
                             unlockWorld(world.world + 2)
                             save()
@@ -303,7 +321,14 @@ fun GameScreen(
             },
             onOpenShop = { shopOpen = true },
             wallet = profile.coins,
+            highscores = highscores,
+            lastRank = lastRank,
+            onOpenScores = { scoresOpen = true },
+            onPause = { world.pause() },
+            onResume = { world.resume() },
+            onAbort = { world.abort() },
         )
+        if (scoresOpen) HighscoreScreen(highscores, lastRank, onClose = { scoresOpen = false })
         if (shopOpen) ShopScreen(
             initialTab = initialShopTab,
             profile = profile,
@@ -335,7 +360,7 @@ private fun sfxFor(e: Event): Synth.Sfx? = when (e) {
     Event.GOODIE_START -> Synth.Sfx.POWER_UP
     Event.GOODIE_END -> Synth.Sfx.POWER_DOWN
     Event.SHIELD_SMASH -> Synth.Sfx.SMASH
-    Event.LEVEL_UP, Event.NEW_GAME -> null
+    Event.LEVEL_UP, Event.NEW_GAME, Event.ABORTED -> null
 }
 
 private fun musicFor(w: GameWorld): Synth.Track? = when (w.phase) {
@@ -396,7 +421,15 @@ private fun Overlay(
     onNewGame: () -> Unit,
     onOpenShop: () -> Unit,
     wallet: Int,
+    highscores: Highscores,
+    lastRank: Int?,
+    onOpenScores: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onAbort: () -> Unit,
 ) {
+    // Zurück-Taste im Spiel = Pause
+    BackHandler(enabled = hud.phase == Phase.PLAYING) { onPause() }
     Box(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
         // Kleine Anzeigen am Rand – während des Spiels der einzige sichtbare Text.
         if (hud.phase == Phase.PLAYING || hud.phase == Phase.PAUSED) {
@@ -423,7 +456,13 @@ private fun Overlay(
                     HudText("LV ${hud.world + 1}-${hud.level}", WorldTheme.of(hud.world).block)
                 }
             }
-            HudText("${hud.score}", Color.White, Modifier.align(Alignment.TopEnd))
+            Row(Modifier.align(Alignment.TopEnd), verticalAlignment = Alignment.CenterVertically) {
+                HudText("${hud.score}", Color.White)
+                if (hud.phase == Phase.PLAYING) {
+                    Spacer(Modifier.width(12.dp))
+                    PauseButton(onPause)
+                }
+            }
             // Goodie-Taste unten links: erscheint, sobald ein Goodie bereit ist; zeigt beim Wirken die Restzeit
             if (hud.goodieActive != null || hud.goodieReady != null) {
                 GoodieButton(
@@ -485,7 +524,7 @@ private fun Overlay(
                     }
                 }
             }
-            Phase.PAUSED -> CenterText("PAUSE", listOf("Tippe, um weiterzuspielen"), null)
+            Phase.PAUSED -> PauseScreen(hud, wallet, highscores, onResume, onOpenShop, onAbort)
             Phase.CRASHED -> CenterText(
                 title = "AUTSCH!",
                 titleColor = Orange,
@@ -504,10 +543,14 @@ private fun Overlay(
                 title = "GAME OVER",
                 lines = listOf(
                     "Punkte: ${hud.score}  ·  Level ${hud.level}",
-                    if (newRecord) "Neuer Rekord!" else "Rekord: $best",
+                    when {
+                        newRecord -> "Neuer Rekord!"
+                        lastRank != null -> "Platz ${lastRank + 1} in der Highscore-Tabelle!"
+                        else -> "Rekord: $best"
+                    },
                     "",
                     // Hinweis erst zeigen, wenn ein Tipp auch wirklich neu startet
-                    if (hud.canRestart) "Tippe für ein neues Spiel" else " ",
+                    if (hud.canRestart) "Tippe, um zum Startbildschirm zu gehen" else " ",
                 ),
                 footer = null,
             )
@@ -529,9 +572,13 @@ private fun Overlay(
                 lines = listOf(
                     "Du hast alle ${GameWorld.WORLD_COUNT} Welten geschafft!",
                     "Punkte: ${hud.score}",
-                    if (newRecord) "Neuer Rekord!" else "Rekord: $best",
+                    when {
+                        newRecord -> "Neuer Rekord!"
+                        lastRank != null -> "Platz ${lastRank + 1} in der Highscore-Tabelle!"
+                        else -> "Rekord: $best"
+                    },
                     "",
-                    if (hud.canRestart) "Tippe für ein neues Spiel" else " ",
+                    if (hud.canRestart) "Tippe, um zum Startbildschirm zu gehen" else " ",
                 ),
                 footer = null,
             )
@@ -544,8 +591,184 @@ private fun Overlay(
         }
         // Shop – nur auf der Startseite
         if (hud.phase == Phase.MENU) {
-            ShopButton(onOpenShop, wallet, Modifier.align(Alignment.TopStart))
+            Row(Modifier.align(Alignment.TopStart), verticalAlignment = Alignment.CenterVertically) {
+                ShopButton(onOpenShop, wallet, Modifier)
+                Spacer(Modifier.width(18.dp))
+                ScoresButton(onOpenScores)
+            }
         }
+    }
+}
+
+/** Pause-Taste oben rechts im Spiel. */
+@Composable
+private fun PauseButton(onClick: () -> Unit) {
+    Canvas(Modifier.size(40.dp).consumingTap(onClick)) {
+        val r = size.minDimension / 2
+        drawCircle(Color.White.copy(alpha = 0.12f), r)
+        drawCircle(Color.White.copy(alpha = 0.7f), r - 1.5f, style = Stroke(3f))
+        val w = r * 0.22f
+        val h = r * 0.9f
+        drawRoundRect(Color.White, Offset(r - w * 1.8f, r - h / 2), Size(w, h), CornerRadius(w / 3))
+        drawRoundRect(Color.White, Offset(r + w * 0.8f, r - h / 2), Size(w, h), CornerRadius(w / 3))
+    }
+}
+
+/** Pokal-Symbol. */
+private fun DrawScope.drawTrophy(c: Offset, r: Float, color: Color) {
+    val cup = Path().apply {
+        moveTo(c.x - r * 0.65f, c.y - r * 0.8f); lineTo(c.x + r * 0.65f, c.y - r * 0.8f)
+        cubicTo(c.x + r * 0.65f, c.y + r * 0.1f, c.x + r * 0.3f, c.y + r * 0.3f, c.x, c.y + r * 0.3f)
+        cubicTo(c.x - r * 0.3f, c.y + r * 0.3f, c.x - r * 0.65f, c.y + r * 0.1f, c.x - r * 0.65f, c.y - r * 0.8f); close()
+    }
+    drawPath(cup, color)
+    drawArc(color, 90f, 180f, false, Offset(c.x - r * 0.95f, c.y - r * 0.65f), Size(r * 0.6f, r * 0.6f), style = Stroke(r * 0.12f))
+    drawArc(color, -90f, 180f, false, Offset(c.x + r * 0.35f, c.y - r * 0.65f), Size(r * 0.6f, r * 0.6f), style = Stroke(r * 0.12f))
+    drawRect(color, Offset(c.x - r * 0.1f, c.y + r * 0.3f), Size(r * 0.2f, r * 0.35f))
+    drawRoundRect(color, Offset(c.x - r * 0.45f, c.y + r * 0.62f), Size(r * 0.9f, r * 0.22f), CornerRadius(r * 0.05f))
+}
+
+/** Rekorde-Knopf auf der Startseite. */
+@Composable
+private fun ScoresButton(onClick: () -> Unit) {
+    Row(Modifier.consumingTap(onClick).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size(32.dp)) { drawTrophy(Offset(size.width / 2, size.height / 2), size.minDimension / 2, Cyan) }
+        Spacer(Modifier.width(6.dp))
+        Text("REKORDE", color = Cyan, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+    }
+}
+
+/** Fängt alle Berührungen ab (für ganzseitige Bildschirme über dem Spiel). */
+private fun Modifier.blockTouches() = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false).consume()
+        do {
+            val e = awaitPointerEvent()
+            e.changes.forEach { it.consume() }
+        } while (e.changes.any { it.pressed })
+    }
+}
+
+/**
+ * Pausebildschirm: Spielstand, Kontostand, Weiter / Shop / Abbrechen und die Highscore-Tabelle.
+ * Das Spiel steht still, bis "Weiter" gedrückt wird.
+ */
+@Composable
+private fun PauseScreen(
+    hud: HudState,
+    wallet: Int,
+    highscores: Highscores,
+    onResume: () -> Unit,
+    onShop: () -> Unit,
+    onAbort: () -> Unit,
+) {
+    var confirmAbort by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().blockTouches()) {
+        Canvas(Modifier.fillMaxSize()) { drawRect(Background.copy(alpha = 0.88f)) }
+        Row(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp)) {
+            // Links: Spielstand und Knöpfe
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("PAUSE", color = Cyan, fontSize = 40.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                Spacer(Modifier.height(6.dp))
+                StatLine("Punkte", "${hud.score}", Color.White)
+                StatLine("Münzen im Spiel", "${hud.coins}", Gold)
+                StatLine("Leben", "${hud.lives}", HeartRed)
+                StatLine("Welt", "${WorldTheme.of(hud.world).title} · Level ${hud.level}", WorldTheme.of(hud.world).block)
+                Row(Modifier.width(300.dp).padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Münzkonto", color = Color.White.copy(alpha = 0.7f), fontSize = 15.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+                    WalletBadge(wallet)
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MenuButton("Weiter", Cyan, filled = true) { confirmAbort = false; onResume() }
+                    MenuButton("Shop", Gold) { confirmAbort = false; onShop() }
+                }
+                Spacer(Modifier.height(8.dp))
+                MenuButton(if (confirmAbort) "Wirklich abbrechen?" else "Spiel abbrechen", HeartRed, filled = confirmAbort) {
+                    if (confirmAbort) onAbort() else confirmAbort = true
+                }
+            }
+            // Rechts: Highscores
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                HighscoreTable(highscores, highlight = null)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatLine(label: String, value: String, color: Color) {
+    Row(Modifier.width(300.dp).padding(vertical = 2.dp)) {
+        Text(label, color = Color.White.copy(alpha = 0.7f), fontSize = 15.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+        Text(value, color = color, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+    }
+}
+
+@Composable
+private fun MenuButton(label: String, color: Color, filled: Boolean = false, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        border = BorderStroke(2.dp, color),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = if (filled) color.copy(alpha = 0.25f) else Background.copy(alpha = 0.6f),
+            contentColor = color,
+        ),
+    ) { Text(label, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
+}
+
+/** Die 10 besten Spiele. [highlight] = Platz, der hervorgehoben wird (das gerade beendete Spiel). */
+@Composable
+private fun HighscoreTable(highscores: Highscores, highlight: Int?) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size(26.dp)) { drawTrophy(Offset(size.width / 2, size.height / 2), size.minDimension / 2, Gold) }
+        Spacer(Modifier.width(8.dp))
+        Text("HIGHSCORES", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+    }
+    Spacer(Modifier.height(6.dp))
+    if (highscores.entries.isEmpty()) {
+        Text("Noch keine Einträge – spiel eine Runde!", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, fontFamily = FontFamily.Monospace)
+        return
+    }
+    for ((i, e) in highscores.entries.withIndex()) {
+        val hi = i == highlight
+        val color = when {
+            hi -> Gold
+            i == 0 -> Cyan
+            else -> Color.White.copy(alpha = 0.85f)
+        }
+        Row(
+            Modifier
+                .width(360.dp)
+                .background(if (hi) Gold.copy(alpha = 0.15f) else Color.Transparent, RoundedCornerShape(6.dp))
+                .padding(horizontal = 6.dp, vertical = 1.dp),
+        ) {
+            val style = @Composable { text: String, w: Modifier, align: TextAlign ->
+                Text(text, w, color = color, fontSize = 14.sp, fontFamily = FontFamily.Monospace, textAlign = align, fontWeight = if (hi || i == 0) FontWeight.Bold else FontWeight.Normal)
+            }
+            style("${i + 1}.", Modifier.width(32.dp), TextAlign.End)
+            style("${e.score}", Modifier.width(80.dp), TextAlign.End)
+            Spacer(Modifier.width(12.dp))
+            style(if (e.won) "Alle Welten ★" else "${WorldTheme.of(e.world).title} ${e.level}", Modifier.weight(1f), TextAlign.Start)
+            style(e.date, Modifier.width(76.dp), TextAlign.End)
+        }
+    }
+}
+
+/** Highscores als eigene Seite (vom Startbildschirm aus). */
+@Composable
+private fun HighscoreScreen(highscores: Highscores, highlight: Int?, onClose: () -> Unit) {
+    Box(Modifier.fillMaxSize().blockTouches()) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawRect(Brush.verticalGradient(listOf(Background, Color(0xFF1B0638), Color(0xFF2A0A3A))))
+        }
+        Column(
+            Modifier.fillMaxSize().safeDrawingPadding().padding(vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            HighscoreTable(highscores, highlight)
+        }
+        CloseButton(onClose, Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(12.dp))
     }
 }
 
