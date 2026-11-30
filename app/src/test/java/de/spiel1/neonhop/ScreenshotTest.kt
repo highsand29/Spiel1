@@ -17,11 +17,11 @@ class ScreenshotTest {
         showSystemUi = false,
     )
 
-    private fun shoot(unlockAll: Boolean = false, prepare: (GameWorld) -> Unit) {
+    private fun shoot(unlockAll: Boolean = false, shop: Boolean = false, prepare: (GameWorld) -> Unit) {
         val world = GameWorld(Random(7))
         world.setViewport(2340f, 1080f)
         prepare(world)
-        paparazzi.snapshot { GameScreen(world, enableSound = false, unlockAllWorlds = unlockAll) }
+        paparazzi.snapshot { GameScreen(world, enableSound = false, unlockAllWorlds = unlockAll, initialShopOpen = shop) }
     }
 
     @Test fun menu() = shoot { }
@@ -153,6 +153,8 @@ class ScreenshotTest {
     @Test fun boss5Candy() = worldBoss(4)
 
     @Test fun menuWithWorlds() = shoot(unlockAll = true) { }
+
+    @Test fun shop() = shoot(unlockAll = true, shop = true) { }
 
     @Test fun goodieReady() = shoot { w ->
         w.start(); w.effects = false

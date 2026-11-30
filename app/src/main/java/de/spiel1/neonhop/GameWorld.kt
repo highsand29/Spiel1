@@ -233,7 +233,8 @@ class GameWorld(private val random: Random = Random.Default) {
         private set
     /** Beim Fliegen: gewünschte Höhe (logisch, Mitte des Spielers) oder null, wenn kein Finger unten ist. */
     private var flightTarget: Float? = null
-    val isFlying: Boolean get() = activeGoodie == Goodie.FLY
+    /** Fliegen wirkt nur im laufenden Spiel – nach einem Zusammenstoß muss ein Tipp wieder neu starten. */
+    val isFlying: Boolean get() = activeGoodie == Goodie.FLY && phase == Phase.PLAYING
     val isShielded: Boolean get() = activeGoodie == Goodie.SHIELD
     val reflected = mutableListOf<Reflected>()
 
@@ -395,6 +396,25 @@ class GameWorld(private val random: Random = Random.Default) {
         emit(if (jumpsUsed == 1) Event.JUMP else Event.DOUBLE_JUMP)
         burst(PLAYER_X + PLAYER_SIZE / 2, playerY + PLAYER_SIZE, 10, hue = 190)
         return true
+    }
+
+    /**
+     * Finger berührt das Spielfeld. [fingerY] = logische Höhe des Fingers (nur fürs Fliegen gebraucht).
+     * Im Spiel: springen oder (beim Fliegen) Flughöhe setzen. Sonst: starten, fortsetzen, neu starten.
+     */
+    fun touchDown(fingerY: Float) {
+        if (isFlying) setFlightTarget(fingerY) else pressJump()
+    }
+
+    /** Finger bewegt sich (nur beim Fliegen von Bedeutung). */
+    fun touchMove(fingerY: Float) {
+        if (isFlying) setFlightTarget(fingerY)
+    }
+
+    /** Finger losgelassen. */
+    fun touchUp() {
+        setFlightTarget(null)
+        releaseJump()
     }
 
     /** Finger losgelassen: kurzer Tipp = kleiner Sprung. */
@@ -608,6 +628,10 @@ class GameWorld(private val random: Random = Random.Default) {
     }
 
     private fun die() {
+        // Ein laufendes Goodie endet mit dem Zusammenstoß
+        activeGoodie = null
+        goodieTime = 0f
+        flightTarget = null
         lives--
         phase = if (lives > 0) Phase.CRASHED else Phase.GAME_OVER
         emit(if (lives > 0) Event.CRASH else Event.GAME_OVER)

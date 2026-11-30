@@ -2,6 +2,9 @@ package de.spiel1.neonhop
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.graphics.PathEffect
 import android.content.SharedPreferences
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -133,7 +136,12 @@ private fun GameWorld.hudState() = HudState(
 )
 
 @Composable
-fun GameScreen(world: GameWorld = remember { GameWorld() }, enableSound: Boolean = true, unlockAllWorlds: Boolean? = null) {
+fun GameScreen(
+    world: GameWorld = remember { GameWorld() },
+    enableSound: Boolean = true,
+    unlockAllWorlds: Boolean? = null,
+    initialShopOpen: Boolean = false,
+) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
@@ -144,6 +152,9 @@ fun GameScreen(world: GameWorld = remember { GameWorld() }, enableSound: Boolean
     var best by remember { mutableIntStateOf(prefs.getInt(KEY_BEST, 0)) }
     var newRecord by remember { mutableStateOf(false) }
     var savedRun by remember { mutableStateOf(loadRun(prefs)) }
+    var shopOpen by remember { mutableStateOf(initialShopOpen) }
+    // Zurück-Taste schließt den Shop
+    BackHandler(enabled = shopOpen) { shopOpen = false }
     // In Test-Builds sind alle Welten wählbar, im Store nur die schon erreichten
     val allUnlocked = unlockAllWorlds ?: ((context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0)
     var worldsUnlocked by remember {
@@ -232,19 +243,15 @@ fun GameScreen(world: GameWorld = remember { GameWorld() }, enableSound: Boolean
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val run = savedRun
-                    when {
-                        world.phase == Phase.MENU && run != null -> world.resumeRun(run)
-                        world.isFlying -> world.setFlightTarget(fingerHeight(down.position))
-                        else -> world.pressJump()
-                    }
+                    if (world.phase == Phase.MENU && run != null) world.resumeRun(run)
+                    else world.touchDown(fingerHeight(down.position))
                     // Finger verfolgen (beim Fliegen steuert seine Höhe den Spieler)
                     while (true) {
                         val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) break
-                        if (world.isFlying) world.setFlightTarget(fingerHeight(change.position))
+                        world.touchMove(fingerHeight(change.position))
                     }
-                    world.setFlightTarget(null)
-                    world.releaseJump()
+                    world.touchUp()
                 }
             }
     ) {
@@ -276,7 +283,9 @@ fun GameScreen(world: GameWorld = remember { GameWorld() }, enableSound: Boolean
                 savedRun = null
                 world.start()
             },
+            onOpenShop = { shopOpen = true },
         )
+        if (shopOpen) ShopScreen(onClose = { shopOpen = false })
     }
 }
 
@@ -359,6 +368,7 @@ private fun Overlay(
     muted: Boolean,
     onToggleMute: () -> Unit,
     onNewGame: () -> Unit,
+    onOpenShop: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
         // Kleine Anzeigen am Rand – während des Spiels der einzige sichtbare Text.
@@ -500,12 +510,125 @@ private fun Overlay(
         if (hud.phase != Phase.PLAYING) {
             SpeakerButton(muted, onToggleMute, Modifier.align(Alignment.TopEnd))
         }
+        // Shop – nur auf der Startseite
+        if (hud.phase == Phase.MENU) {
+            ShopButton(onOpenShop, Modifier.align(Alignment.TopStart))
+        }
+    }
+}
+
+/** Tipp abfangen, damit er nicht zusätzlich das Spiel startet oder einen Sprung auslöst. */
+private fun Modifier.consumingTap(onTap: () -> Unit) = pointerInput(onTap) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        down.consume()
+        val up = waitForUpOrCancellation()
+        if (up != null) { up.consume(); onTap() }
+    }
+}
+
+/** Einkaufstaschen-Symbol oben links auf der Startseite. */
+@Composable
+private fun ShopButton(onClick: () -> Unit, modifier: Modifier) {
+    Row(
+        modifier.consumingTap(onClick).padding(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Canvas(Modifier.size(36.dp)) { drawShopBag(Offset(size.width / 2, size.height / 2), size.minDimension / 2, Gold) }
+        Spacer(Modifier.width(6.dp))
+        Text("SHOP", color = Gold, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+    }
+}
+
+private fun DrawScope.drawShopBag(c: Offset, r: Float, color: Color) {
+    // Tasche
+    val bag = Path().apply {
+        moveTo(c.x - r * 0.8f, c.y - r * 0.35f); lineTo(c.x + r * 0.8f, c.y - r * 0.35f)
+        lineTo(c.x + r * 0.95f, c.y + r * 0.95f); lineTo(c.x - r * 0.95f, c.y + r * 0.95f); close()
+    }
+    drawPath(bag, color.copy(alpha = 0.25f))
+    drawPath(bag, color, style = Stroke(r * 0.13f))
+    // Henkel
+    drawArc(color, 180f, 180f, false, Offset(c.x - r * 0.42f, c.y - r * 0.85f), Size(r * 0.84f, r * 1.0f), style = Stroke(r * 0.13f))
+    // Münze auf der Tasche
+    drawCircle(color, r * 0.24f, Offset(c.x, c.y + r * 0.35f))
+}
+
+/**
+ * Shop-Seite. Artikel gibt es noch nicht – es werden Platzhalter angezeigt.
+ * Die Seite fängt alle Berührungen ab, damit dahinter kein Spiel startet.
+ */
+@Composable
+private fun ShopScreen(onClose: () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false).consume()
+                    do {
+                        val e = awaitPointerEvent()
+                        e.changes.forEach { it.consume() }
+                    } while (e.changes.any { it.pressed })
+                }
+            }
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawRect(Brush.verticalGradient(listOf(Background, Color(0xFF1B0638), Color(0xFF2A0A3A))))
+        }
+        Column(
+            Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(Modifier.fillMaxWidth()) {
+                Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
+                    Canvas(Modifier.size(40.dp)) { drawShopBag(Offset(size.width / 2, size.height / 2), size.minDimension / 2, Gold) }
+                    Spacer(Modifier.width(10.dp))
+                    Text("SHOP", color = Gold, fontSize = 40.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                }
+                CloseButton(onClose, Modifier.align(Alignment.CenterEnd))
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Hier gibt es bald Artikel. Schau später wieder vorbei!",
+                color = Color.White, fontSize = 16.sp, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                repeat(4) { ShopPlaceholder() }
+            }
+        }
+    }
+}
+
+/** Leerer Artikel-Platz mit gestricheltem Rahmen. */
+@Composable
+private fun ShopPlaceholder() {
+    Box(Modifier.size(width = 130.dp, height = 150.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawRoundRect(
+                Cyan.copy(alpha = 0.5f), cornerRadius = CornerRadius(16.dp.toPx()),
+                style = Stroke(width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f))),
+            )
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("?", color = Cyan.copy(alpha = 0.6f), fontSize = 44.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+            Text("Bald verfügbar", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+        }
+    }
+}
+
+@Composable
+private fun CloseButton(onClick: () -> Unit, modifier: Modifier) {
+    Canvas(modifier.size(44.dp).consumingTap(onClick).padding(10.dp)) {
+        drawLine(Color.White, Offset.Zero, Offset(size.width, size.height), strokeWidth = 4.dp.toPx())
+        drawLine(Color.White, Offset(size.width, 0f), Offset(0f, size.height), strokeWidth = 4.dp.toPx())
     }
 }
 
 @Composable
 private fun SpeakerButton(muted: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    Canvas(modifier.size(44.dp).clickable(onClick = onClick).padding(8.dp)) {
+    Canvas(modifier.size(44.dp).consumingTap(onClick).padding(8.dp)) {
         val w = size.width
         val h = size.height
         val body = Path().apply {

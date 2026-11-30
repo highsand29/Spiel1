@@ -695,4 +695,48 @@ class GameWorldTest {
         assertEquals(GameWorld.Goodie.SHIELD, w2.goodieReady)
         assertEquals(w.score, w2.score)
     }
+
+    // ---------- Fehler: Neustart nach Zusammenstoß im Flugmodus ----------
+
+    private fun GameWorld.tapScreen() { touchDown(0.5f); touchUp() }
+
+    @Test fun afterCrashWhileFlyingATapRestartsAtCheckpoint() {
+        val w = playing()
+        w.giveGoodieForTest(GameWorld.Goodie.FLY)
+        w.activateGoodie()
+        w.touchDown(0.7f)
+        w.placeObstacleForTest(Obstacle.block(PLAYER_X + 0.2f, 0.06f, 0.3f))
+        while (w.phase == Phase.PLAYING) w.update(dt)
+        w.touchUp()
+        assertEquals(Phase.CRASHED, w.phase)
+        assertFalse("Fliegen endet mit dem Zusammenstoß", w.isFlying)
+        repeat(70) { w.update(dt) }
+        w.tapScreen()
+        assertEquals(Phase.PLAYING, w.phase)
+    }
+
+    @Test fun afterGameOverWhileFlyingATapStartsNewGame() {
+        val w = playing()
+        repeat(START_LIVES - 1) { w.crash(); w.waitAndTap() }
+        w.giveGoodieForTest(GameWorld.Goodie.FLY)
+        w.activateGoodie()
+        w.touchDown(0.7f)
+        w.placeObstacleForTest(Obstacle.block(PLAYER_X + 0.2f, 0.06f, 0.3f))
+        while (w.phase == Phase.PLAYING) w.update(dt)
+        assertEquals(Phase.GAME_OVER, w.phase)
+        repeat(70) { w.update(dt) }
+        w.tapScreen()
+        assertEquals(Phase.PLAYING, w.phase)
+        assertEquals(START_LIVES, w.lives)
+    }
+
+    @Test fun touchWhileFlyingSteersInsteadOfJumping() {
+        val w = playing()
+        w.giveGoodieForTest(GameWorld.Goodie.FLY)
+        w.activateGoodie()
+        w.touchDown(0.4f)
+        repeat(60) { w.placeObstacleForTest(Obstacle.block(1000f, 0.1f, 0.1f)); w.update(dt) }
+        assertEquals(0.4f, w.playerY + PLAYER_SIZE / 2, 0.01f)
+        assertTrue(Event.JUMP !in w.events)
+    }
 }

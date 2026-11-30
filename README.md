@@ -54,6 +54,11 @@ Münzen, Leben, Punkte und Goodie werden mitgenommen. Nach Welt 5 ist das Spiel 
 Im Menü lassen sich erreichte Welten direkt starten. **In der Debug-APK sind alle Welten freigeschaltet**
 (zum Ausprobieren), in der Store-Version nur die bereits erreichten.
 
+### Shop
+
+Auf der Startseite öffnet das Taschen-Symbol oben links den Shop. Artikel gibt es noch nicht, es werden Platzhalter
+angezeigt. Geschlossen wird er über das X oder die Zurück-Taste.
+
 ### Endboss
 
 Nach Level 10 jeder Welt erscheint ihr Endgegner (in Welt 1 der **Wächter**). Er schießt rote Kugeln (springen oder ducken) und ab und zu eine grüne.
