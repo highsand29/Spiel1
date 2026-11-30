@@ -17,11 +17,14 @@ class ScreenshotTest {
         showSystemUi = false,
     )
 
-    private fun shoot(unlockAll: Boolean = false, shop: Boolean = false, prepare: (GameWorld) -> Unit) {
+    private fun shoot(
+        unlockAll: Boolean = false, shop: Boolean = false, tab: Int = 0, profile: Profile? = null,
+        prepare: (GameWorld) -> Unit,
+    ) {
         val world = GameWorld(Random(7))
         world.setViewport(2340f, 1080f)
         prepare(world)
-        paparazzi.snapshot { GameScreen(world, enableSound = false, unlockAllWorlds = unlockAll, initialShopOpen = shop) }
+        paparazzi.snapshot { GameScreen(world, enableSound = false, unlockAllWorlds = unlockAll, initialShopOpen = shop, initialShopTab = tab, initialProfile = profile) }
     }
 
     @Test fun menu() = shoot { }
@@ -154,7 +157,32 @@ class ScreenshotTest {
 
     @Test fun menuWithWorlds() = shoot(unlockAll = true) { }
 
-    @Test fun shop() = shoot(unlockAll = true, shop = true) { }
+    private val shopper = Profile(coins = 487).buySkin(Skin.CUP)!!.buySkin(Skin.EARTH)!!.equipSkin(Skin.CUP)!!
+        .buyTrail(Trail.STARS)!!.buyExtra(Extra.SMALL)!!
+
+    @Test fun menuWallet() = shoot(unlockAll = true, profile = shopper) { }
+    @Test fun shop() = shoot(unlockAll = true, shop = true, profile = shopper) { }
+    @Test fun shopTrails() = shoot(unlockAll = true, shop = true, tab = 1, profile = shopper) { }
+    @Test fun shopExtras() = shoot(unlockAll = true, shop = true, tab = 2, profile = shopper) { }
+
+    private fun skinRun(p: Profile, extras: Set<Extra> = emptySet()) = shoot(profile = p) { w ->
+        w.nextGameExtras = extras
+        w.start(); w.effects = false
+        w.placeObstacleForTest(GameWorld.Obstacle.block(GameWorld.PLAYER_X + 0.9f, 0.08f, 0.12f))
+        settle(w, 20)
+        w.pressJump(); settle(w, 16)
+    }
+
+    @Test fun skinCupStars() = skinRun(
+        Profile(skin = Skin.CUP, trail = Trail.STARS, ownedSkins = setOf(Skin.CUP), ownedTrails = setOf(Trail.STARS)),
+        setOf(Extra.TURBO, Extra.DOUBLE_COINS),
+    )
+    @Test fun skinEarthRainbow() = skinRun(Profile(skin = Skin.EARTH, trail = Trail.RAINBOW, ownedSkins = setOf(Skin.EARTH), ownedTrails = setOf(Trail.RAINBOW)))
+    @Test fun skinPumpkinFireMini() = skinRun(
+        Profile(skin = Skin.PUMPKIN, trail = Trail.FIRE, ownedSkins = setOf(Skin.PUMPKIN), ownedTrails = setOf(Trail.FIRE)), setOf(Extra.SMALL),
+    )
+    @Test fun skinRobotHearts() = skinRun(Profile(skin = Skin.ROBOT, trail = Trail.HEARTS, ownedSkins = setOf(Skin.ROBOT), ownedTrails = setOf(Trail.HEARTS)))
+    @Test fun skinDiamondBlue() = skinRun(Profile(skin = Skin.DIAMOND, trail = Trail.BLUE, ownedSkins = setOf(Skin.DIAMOND), ownedTrails = setOf(Trail.BLUE)))
 
     @Test fun goodieReady() = shoot { w ->
         w.start(); w.effects = false

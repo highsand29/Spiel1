@@ -55,8 +55,29 @@ class FairnessTest {
         return false
     }
 
-    private fun solvable(patterns: List<Pattern>, level: Int, seed: Int, allowDoubleJump: Boolean = true, inShaft: Boolean = false) =
-        solvable(seed, allowDoubleJump) { it.placePatternsForTest(patterns, level, inShaft = inShaft) }
+    private fun solvable(
+        patterns: List<Pattern>, level: Int, seed: Int, allowDoubleJump: Boolean = true, inShaft: Boolean = false,
+        extras: Set<Extra> = emptySet(),
+    ) = solvable(seed, allowDoubleJump) {
+        it.setExtrasForTest(extras)
+        it.placePatternsForTest(patterns, level, inShaft = inShaft)
+    }
+
+    /** Das Shop-Extra "Schnelligkeit" macht 15 % schneller als das normale Höchsttempo – muss trotzdem fair bleiben. */
+    @Test fun everythingIsSolvableWithTurbo() {
+        for (p in Pattern.entries) for (seed in 1..3) {
+            assertTrue("Turbo: $p (Seed $seed)", solvable(listOf(p), MAX_LEVEL, seed, extras = setOf(Extra.TURBO)))
+        }
+        for (a in Pattern.entries) for (b in Pattern.entries) {
+            assertTrue("Turbo: $a gefolgt von $b", solvable(listOf(a, b), MAX_LEVEL, 1, extras = setOf(Extra.TURBO)))
+        }
+    }
+
+    @Test fun everythingIsSolvableAsMini() {
+        for (a in Pattern.entries) for (b in Pattern.entries) {
+            assertTrue("Mini: $a gefolgt von $b", solvable(listOf(a, b), MAX_LEVEL, 1, extras = setOf(Extra.SMALL)))
+        }
+    }
 
     @Test fun everyPatternIsSolvableFromItsUnlockLevelToMax() {
         for (p in Pattern.entries) for (level in listOf(p.minLevel, MAX_LEVEL)) for (seed in 1..6) {

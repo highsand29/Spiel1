@@ -54,10 +54,23 @@ Münzen, Leben, Punkte und Goodie werden mitgenommen. Nach Welt 5 ist das Spiel 
 Im Menü lassen sich erreichte Welten direkt starten. **In der Debug-APK sind alle Welten freigeschaltet**
 (zum Ausprobieren), in der Store-Version nur die bereits erreichten.
 
-### Shop
+### Shop und Münzkonto
 
-Auf der Startseite öffnet das Taschen-Symbol oben links den Shop. Artikel gibt es noch nicht, es werden Platzhalter
-angezeigt. Geschlossen wird er über das X oder die Zurück-Taste.
+Jede eingesammelte Münze landet zusätzlich auf dem **Münzkonto**. Der Kontostand steht auf der Startseite neben dem
+Shop-Symbol (oben links) und im Shop. Im Spiel zählen die Münzen weiter für Leben und Goodies, das Konto wird nur
+durch Einkäufe weniger.
+
+Der Shop hat drei Abteilungen:
+
+| Abteilung | Artikel | Gilt |
+|---|---|---|
+| **Skins** | Neon-Würfel (gratis), Grüne Tasse 60, Erdwürfel 90, Kürbis 120, Roboter 150, Diamant 250 | einmal kaufen, jederzeit wählbar |
+| **Schweife** | Neon-Schatten (gratis), Blau 50, Sterne 80, Feuer 100, Herzen 120, Alle Farben 180 | einmal kaufen, jederzeit wählbar |
+| **Extras** | Schnelligkeit 30 (15 % schneller), Mini 40 (kleiner, gleiche Sprungkraft), +2 Leben 40, Start-Goodie 35, Doppelte Münzen 50 | die nächsten **4 Spiele**, nochmal kaufen verlängert |
+
+Ein „Spiel“ beginnt bei einem neuen Start (nicht beim Weiterspielen am Speicherpunkt oder in der nächsten Welt).
+Aktive Extras werden im Spiel oben links als kleine Symbole angezeigt. Der Schweif folgt der echten Flugbahn
+der Figur. Die Fairness-Prüfung läuft auch mit „Schnelligkeit“ und „Mini“.
 
 ### Endboss
 

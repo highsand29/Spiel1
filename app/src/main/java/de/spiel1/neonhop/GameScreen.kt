@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.PathEffect
 import android.content.SharedPreferences
 import androidx.compose.foundation.BorderStroke
@@ -116,6 +119,7 @@ private data class HudState(
     val goodieReady: GameWorld.Goodie?,
     val goodieActive: GameWorld.Goodie?,
     val goodieLeft: Float, // 0..1, in 2-%-Schritten (damit nicht jedes Bild neu aufgebaut wird)
+    val extras: Set<Extra>,
 )
 
 private fun GameWorld.hudState() = HudState(
@@ -133,6 +137,7 @@ private fun GameWorld.hudState() = HudState(
     goodieReady = goodieReady,
     goodieActive = activeGoodie,
     goodieLeft = (goodieTime / GameWorld.GOODIE_DURATION * 50f).toInt() / 50f,
+    extras = runExtras,
 )
 
 @Composable
@@ -141,6 +146,8 @@ fun GameScreen(
     enableSound: Boolean = true,
     unlockAllWorlds: Boolean? = null,
     initialShopOpen: Boolean = false,
+    initialShopTab: Int = 0,
+    initialProfile: Profile? = null,
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -153,6 +160,12 @@ fun GameScreen(
     var newRecord by remember { mutableStateOf(false) }
     var savedRun by remember { mutableStateOf(loadRun(prefs)) }
     var shopOpen by remember { mutableStateOf(initialShopOpen) }
+    var profile by remember { mutableStateOf(initialProfile ?: Profile.decode { prefs.getString("p_$it", null) }) }
+    fun updateProfile(p: Profile?) {
+        if (p == null) return
+        profile = p
+        prefs.edit().apply { p.encode().forEach { (k, v) -> putString("p_$k", v) } }.apply()
+    }
     // Zurück-Taste schließt den Shop
     BackHandler(enabled = shopOpen) { shopOpen = false }
     // In Test-Builds sind alle Welten wählbar, im Store nur die schon erreichten
@@ -185,6 +198,7 @@ fun GameScreen(
             withFrameNanos { now ->
                 val dt = if (last == 0L) 0f else (now - last) / 1_000_000_000f
                 last = now
+                world.nextGameExtras = profile.activeExtras()
                 world.update(dt)
                 fun finishRun() {
                     newRecord = world.score > best
@@ -213,6 +227,10 @@ fun GameScreen(
                             save()
                         }
                         Event.GOODIE_READY -> save()
+                        // jede Münze landet auch auf dem Konto
+                        Event.COIN -> updateProfile(profile.earn(if (Extra.DOUBLE_COINS in world.runExtras) 2 else 1))
+                        // neues Spiel: jedes Extra verbraucht eines seiner Spiele
+                        Event.NEW_GAME -> updateProfile(profile.consumeGame())
                         Event.CHECKPOINT, Event.EXTRA_LIFE -> save()
                         Event.REVERSE, Event.GRAVITY, Event.SHAFT_ENTER, Event.BOSS_HIT ->
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -258,7 +276,7 @@ fun GameScreen(
         Canvas(Modifier.fillMaxSize()) {
             @Suppress("UNUSED_EXPRESSION") frame // bei jedem Frame neu zeichnen
             world.setViewport(size.width, size.height)
-            drawWorld(world, stars)
+            drawWorld(world, stars, profile.skin, profile.trail)
         }
         Overlay(
             hud = hud,
@@ -284,8 +302,14 @@ fun GameScreen(
                 world.start()
             },
             onOpenShop = { shopOpen = true },
+            wallet = profile.coins,
         )
-        if (shopOpen) ShopScreen(onClose = { shopOpen = false })
+        if (shopOpen) ShopScreen(
+            initialTab = initialShopTab,
+            profile = profile,
+            onChange = { updateProfile(it) },
+            onClose = { shopOpen = false },
+        )
     }
 }
 
@@ -311,7 +335,7 @@ private fun sfxFor(e: Event): Synth.Sfx? = when (e) {
     Event.GOODIE_START -> Synth.Sfx.POWER_UP
     Event.GOODIE_END -> Synth.Sfx.POWER_DOWN
     Event.SHIELD_SMASH -> Synth.Sfx.SMASH
-    Event.LEVEL_UP -> null
+    Event.LEVEL_UP, Event.NEW_GAME -> null
 }
 
 private fun musicFor(w: GameWorld): Synth.Track? = when (w.phase) {
@@ -333,6 +357,7 @@ private fun loadRun(p: SharedPreferences): GameWorld.SavedRun? {
         world = p.getInt("run_world", 0),
         bonus = p.getInt("run_bonus", 0),
         goodie = p.getString("run_goodie", null)?.let { n -> GameWorld.Goodie.entries.firstOrNull { it.name == n } },
+        extras = p.getString("run_extras", "").orEmpty().split(',').mapNotNull { n -> Extra.entries.firstOrNull { it.name == n } }.toSet(),
     )
 }
 
@@ -350,6 +375,7 @@ private fun storeRun(p: SharedPreferences, run: GameWorld.SavedRun?) {
             .putInt("run_world", run.world)
             .putInt("run_bonus", run.bonus)
             .putString("run_goodie", run.goodie?.name)
+            .putString("run_extras", run.extras.joinToString(",") { it.name })
     }
     e.apply()
 }
@@ -369,6 +395,7 @@ private fun Overlay(
     onToggleMute: () -> Unit,
     onNewGame: () -> Unit,
     onOpenShop: () -> Unit,
+    wallet: Int,
 ) {
     Box(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
         // Kleine Anzeigen am Rand – während des Spiels der einzige sichtbare Text.
@@ -381,6 +408,11 @@ private fun Overlay(
                 CoinIcon(20.dp, hud.coinProgress)
                 Spacer(Modifier.width(4.dp))
                 HudText("${hud.coins}", Gold)
+                // aktive Shop-Extras als kleine Symbole
+                for (e in hud.extras) {
+                    Spacer(Modifier.width(10.dp))
+                    Canvas(Modifier.size(20.dp)) { drawExtraIcon(e, Offset(size.width / 2, size.height / 2), size.minDimension * 0.45f) }
+                }
             }
             if (hud.bossHp >= 0) {
                 BossBar(hud.bossHp, Modifier.align(Alignment.TopCenter).padding(top = 6.dp))
@@ -512,7 +544,7 @@ private fun Overlay(
         }
         // Shop – nur auf der Startseite
         if (hud.phase == Phase.MENU) {
-            ShopButton(onOpenShop, Modifier.align(Alignment.TopStart))
+            ShopButton(onOpenShop, wallet, Modifier.align(Alignment.TopStart))
         }
     }
 }
@@ -529,14 +561,25 @@ private fun Modifier.consumingTap(onTap: () -> Unit) = pointerInput(onTap) {
 
 /** Einkaufstaschen-Symbol oben links auf der Startseite. */
 @Composable
-private fun ShopButton(onClick: () -> Unit, modifier: Modifier) {
-    Row(
-        modifier.consumingTap(onClick).padding(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Canvas(Modifier.size(36.dp)) { drawShopBag(Offset(size.width / 2, size.height / 2), size.minDimension / 2, Gold) }
-        Spacer(Modifier.width(6.dp))
-        Text("SHOP", color = Gold, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+private fun ShopButton(onClick: () -> Unit, wallet: Int, modifier: Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.consumingTap(onClick).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Canvas(Modifier.size(36.dp)) { drawShopBag(Offset(size.width / 2, size.height / 2), size.minDimension / 2, Gold) }
+            Spacer(Modifier.width(6.dp))
+            Text("SHOP", color = Gold, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+        }
+        Spacer(Modifier.width(14.dp))
+        WalletBadge(wallet)
+    }
+}
+
+/** Kontostand: Münze + Betrag. */
+@Composable
+private fun WalletBadge(wallet: Int) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        CoinIcon(22.dp, 1f)
+        Spacer(Modifier.width(5.dp))
+        Text("$wallet", color = Gold, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
     }
 }
 
@@ -554,12 +597,15 @@ private fun DrawScope.drawShopBag(c: Offset, r: Float, color: Color) {
     drawCircle(color, r * 0.24f, Offset(c.x, c.y + r * 0.35f))
 }
 
+private enum class ShopTab(val title: String) { SKINS("Skins"), TRAILS("Schweife"), EXTRAS("Extras") }
+
 /**
- * Shop-Seite. Artikel gibt es noch nicht – es werden Platzhalter angezeigt.
+ * Shop mit drei Abteilungen. Bezahlt wird mit dem Münzkonto.
  * Die Seite fängt alle Berührungen ab, damit dahinter kein Spiel startet.
  */
 @Composable
-private fun ShopScreen(onClose: () -> Unit) {
+private fun ShopScreen(initialTab: Int, profile: Profile, onChange: (Profile?) -> Unit, onClose: () -> Unit) {
+    var tab by remember { mutableStateOf(ShopTab.entries[initialTab.coerceIn(0, ShopTab.entries.size - 1)]) }
     Box(
         Modifier
             .fillMaxSize()
@@ -577,43 +623,172 @@ private fun ShopScreen(onClose: () -> Unit) {
             drawRect(Brush.verticalGradient(listOf(Background, Color(0xFF1B0638), Color(0xFF2A0A3A))))
         }
         Column(
-            Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp, vertical = 12.dp),
+            Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // Kopfzeile: Titel, Kontostand, Schließen
             Box(Modifier.fillMaxWidth()) {
-                Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
-                    Canvas(Modifier.size(40.dp)) { drawShopBag(Offset(size.width / 2, size.height / 2), size.minDimension / 2, Gold) }
-                    Spacer(Modifier.width(10.dp))
-                    Text("SHOP", color = Gold, fontSize = 40.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
+                    Canvas(Modifier.size(34.dp)) { drawShopBag(Offset(size.width / 2, size.height / 2), size.minDimension / 2, Gold) }
+                    Spacer(Modifier.width(8.dp))
+                    Text("SHOP", color = Gold, fontSize = 30.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                    Spacer(Modifier.width(20.dp))
+                    WalletBadge(profile.coins)
+                }
+                // Abteilungen
+                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (tb in ShopTab.entries) {
+                        val sel = tb == tab
+                        OutlinedButton(
+                            onClick = { tab = tb },
+                            border = BorderStroke(if (sel) 2.dp else 1.dp, if (sel) Cyan else Color.White.copy(alpha = 0.4f)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (sel) Cyan.copy(alpha = 0.18f) else Color.Transparent,
+                                contentColor = if (sel) Cyan else Color.White.copy(alpha = 0.7f),
+                            ),
+                        ) { Text(tb.title, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold) }
+                    }
                 }
                 CloseButton(onClose, Modifier.align(Alignment.CenterEnd))
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
-                "Hier gibt es bald Artikel. Schau später wieder vorbei!",
-                color = Color.White, fontSize = 16.sp, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center,
+                when (tab) {
+                    ShopTab.SKINS -> "Einmal kaufen, jederzeit tragen."
+                    ShopTab.TRAILS -> "Einmal kaufen, jederzeit wählen."
+                    ShopTab.EXTRAS -> "Jedes Extra gilt für die nächsten ${Profile.GAMES_PER_EXTRA} Spiele. Nochmal kaufen verlängert."
+                },
+                color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp, fontFamily = FontFamily.Monospace,
             )
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                repeat(4) { ShopPlaceholder() }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when (tab) {
+                    ShopTab.SKINS -> for (sk in Skin.entries) {
+                        val owned = sk in profile.ownedSkins
+                        ShopCard(
+                            title = sk.title,
+                            subtitle = null,
+                            price = sk.price,
+                            state = when {
+                                profile.skin == sk -> CardState.EQUIPPED
+                                owned -> CardState.OWNED
+                                profile.canAfford(sk.price) -> CardState.BUYABLE
+                                else -> CardState.TOO_EXPENSIVE
+                            },
+                            onAction = { onChange(if (owned) profile.equipSkin(sk) else profile.buySkin(sk)) },
+                        ) { t -> val sz = size.minDimension * 0.55f; drawSkin(sk, Offset((size.width - sz) / 2, (size.height - sz) / 2 + sz * 0.1f), sz, t) }
+                    }
+                    ShopTab.TRAILS -> for (tr in Trail.entries) {
+                        val owned = tr in profile.ownedTrails
+                        ShopCard(
+                            title = tr.title,
+                            subtitle = null,
+                            price = tr.price,
+                            state = when {
+                                profile.trail == tr -> CardState.EQUIPPED
+                                owned -> CardState.OWNED
+                                profile.canAfford(tr.price) -> CardState.BUYABLE
+                                else -> CardState.TOO_EXPENSIVE
+                            },
+                            onAction = { onChange(if (owned) profile.equipTrail(tr) else profile.buyTrail(tr)) },
+                        ) { t ->
+                            // Vorschau: Würfel mit Schweif in einer Sprungkurve
+                            val sz = size.minDimension * 0.3f
+                            val head = Offset(size.width * 0.78f, size.height * 0.45f)
+                            val pts = (0 until GameWorld.TRAIL_LENGTH).map { i ->
+                                val f = i / GameWorld.TRAIL_LENGTH.toFloat()
+                                head + Offset(-f * size.width * 0.75f, sin(f * 3.2f + t * 2f) * size.height * 0.15f * f)
+                            }
+                            drawTrail(tr, pts.drop(2), sz, t)
+                            drawSkin(profile.skin, head - Offset(sz / 2, sz / 2), sz, t)
+                        }
+                    }
+                    ShopTab.EXTRAS -> for (ex in Extra.entries) {
+                        val left = profile.gamesLeft(ex)
+                        ShopCard(
+                            title = ex.title,
+                            subtitle = ex.description,
+                            badge = if (left > 0) "noch $left ${if (left == 1) "Spiel" else "Spiele"}" else null,
+                            price = ex.price,
+                            state = if (profile.canAfford(ex.price)) CardState.BUYABLE else CardState.TOO_EXPENSIVE,
+                            highlight = left > 0,
+                            onAction = { onChange(profile.buyExtra(ex)) },
+                        ) { _ -> drawExtraIcon(ex, Offset(size.width / 2, size.height / 2), size.minDimension * 0.32f) }
+                    }
+                }
             }
         }
     }
 }
 
-/** Leerer Artikel-Platz mit gestricheltem Rahmen. */
+private enum class CardState { BUYABLE, TOO_EXPENSIVE, OWNED, EQUIPPED }
+
+/** Artikel-Karte: Vorschau, Name, Beschreibung, Kauf-/Auswahl-Knopf. */
 @Composable
-private fun ShopPlaceholder() {
-    Box(Modifier.size(width = 130.dp, height = 150.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            drawRoundRect(
-                Cyan.copy(alpha = 0.5f), cornerRadius = CornerRadius(16.dp.toPx()),
-                style = Stroke(width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f))),
-            )
+private fun ShopCard(
+    title: String,
+    subtitle: String?,
+    price: Int,
+    state: CardState,
+    highlight: Boolean = false,
+    badge: String? = null,
+    onAction: () -> Unit,
+    preview: DrawScope.(Float) -> Unit,
+) {
+    // eigene kleine Uhr für die Vorschau-Animation
+    var t by remember { mutableStateOf(0f) }
+    LaunchedEffect(Unit) {
+        var last = 0L
+        while (true) withFrameNanos { now -> if (last != 0L) t += (now - last) / 1e9f; last = now }
+    }
+    val border = when {
+        state == CardState.EQUIPPED || highlight -> Green
+        state == CardState.OWNED -> Cyan.copy(alpha = 0.6f)
+        else -> Color.White.copy(alpha = 0.25f)
+    }
+    Column(
+        Modifier
+            .width(150.dp)
+            .height(210.dp)
+            .background(Color(0xFF14082A), RoundedCornerShape(16.dp))
+            .border(if (state == CardState.EQUIPPED || highlight) 2.dp else 1.dp, border, RoundedCornerShape(16.dp))
+            .padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Canvas(Modifier.fillMaxWidth().height(78.dp)) { preview(t) }
+        Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center)
+        if (subtitle != null) {
+            Text(subtitle, color = Color.White.copy(alpha = 0.65f), fontSize = 10.sp, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center, lineHeight = 12.sp)
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("?", color = Cyan.copy(alpha = 0.6f), fontSize = 44.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
-            Text("Bald verfügbar", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+        if (badge != null) {
+            Spacer(Modifier.height(3.dp))
+            Text(badge, color = Green, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+        }
+        Spacer(Modifier.weight(1f))
+        val (label, color, enabled) = when (state) {
+            CardState.EQUIPPED -> Triple("Ausgewählt", Green, false)
+            CardState.OWNED -> Triple("Auswählen", Cyan, true)
+            CardState.BUYABLE -> Triple(if (price == 0) "Gratis" else "$price", Gold, true)
+            CardState.TOO_EXPENSIVE -> Triple("$price", Color.White.copy(alpha = 0.35f), false)
+        }
+        OutlinedButton(
+            onClick = onAction,
+            enabled = enabled,
+            border = BorderStroke(1.dp, color),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = color, disabledContentColor = color),
+            modifier = Modifier.fillMaxWidth().height(36.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),
+        ) {
+            if (state == CardState.BUYABLE || state == CardState.TOO_EXPENSIVE) {
+                Canvas(Modifier.size(14.dp)) {
+                    drawCircle(color, size.minDimension / 2)
+                }
+                Spacer(Modifier.width(5.dp))
+            }
+            Text(label, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
     }
 }
@@ -814,7 +989,7 @@ private fun DrawScope.drawFlag(foot: Offset, h: Float, color: Color) {
     drawPath(p, color)
 }
 
-private fun DrawScope.drawWorld(world: GameWorld, stars: List<Triple<Float, Float, Float>>) {
+private fun DrawScope.drawWorld(world: GameWorld, stars: List<Triple<Float, Float, Float>>, skin: Skin = Skin.NEON, trail: Trail = Trail.NEON) {
     val u = size.height // 1 Einheit = Bildschirmhöhe
     val t = world.time
     val vt = ViewTransform(world, size.width, size.height)
@@ -832,7 +1007,7 @@ private fun DrawScope.drawWorld(world: GameWorld, stars: List<Triple<Float, Floa
 
     // ---- Spielwelt in logischen Koordinaten; Lage (Spiegelung, Drehung) macht die Transformation ----
     withTransform({ vt.applyTo(this) }) {
-        drawWorldObjects(world, theme, u, t, blend)
+        drawWorldObjects(world, theme, u, t, blend, skin, trail)
     }
 
     // Kurzes rotes Aufblitzen beim Tod
@@ -846,8 +1021,8 @@ private fun DrawScope.drawWorld(world: GameWorld, stars: List<Triple<Float, Floa
     }
     // Beim Fliegen: Ziel-Linie auf Fingerhöhe (in Bildschirm-Koordinaten über toScreen gerechnet)
     if (world.isFlying) {
-        val a = vt.toScreen(PLAYER_X - 0.15f, world.playerY + PLAYER_SIZE / 2)
-        val b = vt.toScreen(PLAYER_X + PLAYER_SIZE + 0.15f, world.playerY + PLAYER_SIZE / 2)
+        val a = vt.toScreen(PLAYER_X - 0.15f, world.playerY + world.playerSize / 2)
+        val b = vt.toScreen(PLAYER_X + world.playerSize + 0.15f, world.playerY + world.playerSize / 2)
         drawLine(Cyan.copy(alpha = 0.35f), a, b, strokeWidth = 2f)
     }
 }
@@ -876,7 +1051,7 @@ private fun DrawScope.drawShaftBackground(world: GameWorld, theme: WorldTheme, s
 }
 
 /** Alles, was sich bewegt – in logischen Koordinaten (wird von [drawWorld] passend transformiert). */
-private fun DrawScope.drawWorldObjects(world: GameWorld, theme: WorldTheme, u: Float, t: Float, shaftBlend: Float) {
+private fun DrawScope.drawWorldObjects(world: GameWorld, theme: WorldTheme, u: Float, t: Float, shaftBlend: Float, skin: Skin, trail: Trail) {
     val left = -3f * u
     val right = (world.viewWidth + 3f) * u
     val groundTop = GROUND_Y * u
@@ -945,7 +1120,7 @@ private fun DrawScope.drawWorldObjects(world: GameWorld, theme: WorldTheme, u: F
     }
 
     // Endboss und zurückgeschleuderte Kugeln
-    world.boss?.let { drawThemeBoss(theme, it, world.bossX * u, world.bossY * u, u, t, Offset((PLAYER_X + PLAYER_SIZE / 2) * u, world.playerY * u)) }
+    world.boss?.let { drawThemeBoss(theme, it, world.bossX * u, world.bossY * u, u, t, Offset((PLAYER_X + world.playerSize / 2) * u, world.playerY * u)) }
     for (r in world.reflected) {
         val c = Offset(r.x * u, r.y * u)
         drawLine(Green.copy(alpha = 0.4f), c, c - Offset(0.12f * u, 0f), strokeWidth = 0.02f * u)
@@ -955,7 +1130,7 @@ private fun DrawScope.drawWorldObjects(world: GameWorld, theme: WorldTheme, u: F
 
     // Spieler
     if (world.phase != Phase.GAME_OVER && world.phase != Phase.CRASHED && world.phase != Phase.WON && world.phase != Phase.WORLD_CLEAR) {
-        val ps = PLAYER_SIZE * u
+        val ps = world.playerSize * u
         val tl = Offset(PLAYER_X * u, world.playerY * u)
         val center = tl + Offset(ps / 2, ps / 2)
         // Goodie-Effekte; die letzten 2 Sekunden blinken sie als Warnung
@@ -987,18 +1162,11 @@ private fun DrawScope.drawWorldObjects(world: GameWorld, theme: WorldTheme, u: F
                 }
             }
         }
-        for (i in 1..5) {
-            drawRoundRect(
-                Cyan.copy(alpha = 0.10f * (6 - i) / 5f),
-                tl - Offset(i * ps * 0.35f, 0f), Size(ps, ps), CornerRadius(ps * 0.2f),
-            )
-        }
-        rotate(world.rotation, center) {
-            drawRoundRect(Cyan.copy(alpha = 0.25f), tl - Offset(8f, 8f), Size(ps + 16f, ps + 16f), CornerRadius(ps * 0.3f))
-            drawRoundRect(Color(0xFF0B2B3A), tl, Size(ps, ps), CornerRadius(ps * 0.2f))
-            drawRoundRect(Cyan, tl, Size(ps, ps), CornerRadius(ps * 0.2f), style = Stroke(width = 5f))
-            drawCircle(Cyan, ps * 0.14f, center + Offset(ps * 0.18f, -ps * 0.1f)) // Auge schaut in Laufrichtung
-        }
+        // Schweif aus dem Bewegungsverlauf (folgt den Sprüngen)
+        val cx = PLAYER_X + world.playerSize / 2
+        val points = world.trail.drop(2).map { (d, y) -> Offset((cx - (world.distance - d)) * u, y * u) }
+        drawTrail(trail, points, ps, t)
+        rotate(world.rotation, center) { drawSkin(skin, tl, ps, t) }
     }
 
     // Partikel

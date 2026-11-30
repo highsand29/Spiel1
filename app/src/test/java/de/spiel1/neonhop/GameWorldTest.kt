@@ -739,4 +739,91 @@ class GameWorldTest {
         assertEquals(0.4f, w.playerY + PLAYER_SIZE / 2, 0.01f)
         assertTrue(Event.JUMP !in w.events)
     }
+
+    // ---------- Shop-Extras ----------
+
+    private fun withExtras(vararg e: Extra) = newWorld().apply { nextGameExtras = e.toSet(); pressJump(); releaseJump() }
+
+    /** Höchster Punkt eines vollen Sprungs (Unterkante, über dem Boden). */
+    private fun GameWorld.jumpHeight(): Float {
+        placeObstacleForTest(Obstacle.block(1000f, 0.1f, 0.1f))
+        val ground = playerY + playerSize
+        pressJump()
+        var best = 0f
+        repeat(60) { update(dt); best = maxOf(best, ground - (playerY + playerSize)) }
+        releaseJump()
+        repeat(60) { update(dt) }
+        return best
+    }
+
+    @Test fun newGameEventOnlyOnRealNewGame() {
+        val w = playing()
+        assertTrue(Event.NEW_GAME in w.events)
+        w.events.clear()
+        w.crash(); w.waitAndTap()
+        assertTrue("Neustart am Speicherpunkt ist kein neues Spiel", Event.NEW_GAME !in w.events)
+    }
+
+    @Test fun miniIsSmallerButJumpsEqually() {
+        val normal = playing()
+        val mini = withExtras(Extra.SMALL)
+        assertEquals(PLAYER_SIZE * GameWorld.SMALL_SCALE, mini.playerSize, 1e-6f)
+        assertEquals(normal.jumpHeight(), mini.jumpHeight(), 1e-4f)
+        assertEquals("steht auf dem Boden", GROUND_Y, mini.playerY + mini.playerSize, 1e-4f)
+    }
+
+    @Test fun miniFitsThroughGapsTheNormalCubeHits() {
+        // Hängender Pfeiler knapp über dem Kopf: normale Figur stößt an, Mini passt drunter durch
+        val clearance = PLAYER_SIZE * 0.8f
+        val normal = playing().apply { placeObstacleForTest(Obstacle.hanging(PLAYER_X + 0.3f, 0.2f, clearance)) }
+        val mini = withExtras(Extra.SMALL).apply { placeObstacleForTest(Obstacle.hanging(PLAYER_X + 0.3f, 0.2f, clearance)) }
+        var normalCrashed = false
+        repeat(90) { if (normal.update(dt)) normalCrashed = true }
+        repeat(90) { assertFalse(mini.update(dt)) }
+        assertTrue(normalCrashed)
+    }
+
+    @Test fun turboIsFaster() {
+        val normal = playing()
+        val turbo = withExtras(Extra.TURBO)
+        assertEquals(normal.effectiveSpeed * GameWorld.TURBO_FACTOR, turbo.effectiveSpeed, 1e-5f)
+    }
+
+    @Test fun extraLivesAndStartGoodie() {
+        val w = withExtras(Extra.EXTRA_LIVES, Extra.START_GOODIE)
+        assertEquals(START_LIVES + 2, w.lives)
+        assertNotNull(w.goodieReady)
+    }
+
+    @Test fun extrasAreKeptWhenResumingAndInNextWorld() {
+        val w = withExtras(Extra.SMALL, Extra.TURBO)
+        w.runTo(CHECKPOINT_DISTANCE + 1f)
+        val w2 = newWorld().apply { resumeRun(w.savedRun()!!) }
+        assertEquals(setOf(Extra.SMALL, Extra.TURBO), w2.runExtras)
+        assertEquals(w.playerSize, w2.playerSize, 1e-6f)
+        w2.beatBoss(); w2.waitAndTap()
+        assertEquals(setOf(Extra.SMALL, Extra.TURBO), w2.runExtras)
+    }
+
+    @Test fun extrasOnlyAffectTheGameTheyWereStartedWith() {
+        val w = withExtras(Extra.SMALL)
+        w.nextGameExtras = emptySet()
+        w.crash(); w.waitAndTap()
+        assertEquals("gilt bis zum Ende dieses Spiels", setOf(Extra.SMALL), w.runExtras)
+        w.start()
+        assertTrue(w.runExtras.isEmpty())
+        assertEquals(PLAYER_SIZE, w.playerSize, 1e-6f)
+    }
+
+    @Test fun trailFollowsThePlayer() {
+        val w = playing()
+        w.placeObstacleForTest(Obstacle.block(1000f, 0.1f, 0.1f))
+        w.pressJump()
+        repeat(40) { w.update(dt) }
+        assertEquals(GameWorld.TRAIL_LENGTH, w.trail.size)
+        val (d0, y0) = w.trail.first()
+        assertEquals(w.distance, d0, 1e-5f)
+        assertEquals(w.playerY + w.playerSize / 2, y0, 1e-5f)
+        assertTrue("Schweif zeigt die Sprungkurve", w.trail.map { it.second }.distinct().size > 10)
+    }
 }
