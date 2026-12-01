@@ -48,11 +48,18 @@ Ein noch nicht ausgelöstes Goodie bleibt bei einem Zusammenstoß erhalten und w
 | 3 Antarktis | Polarlicht, Eisberge, Schneefall | der Frostkristall |
 | 4 Mond | Erde am Himmel, Krater | das Mutterschiff (UFO) |
 | 5 Candyland | Zuckerwatte, Lutscher, Zuckerstangen-Boden | der Zuckerkönig (Cupcake) |
+| 6 Klotzland | alles aus Würfeln: Stufenhügel, eckige Sonne, Gras- und Erdblöcke | der Klotz-Golem |
+| 7 Sturm-Insel | Abendhimmel, violette Sturmwand mit Blitzen, Kisten am Fallschirm | das Sturmauge |
+| 8 Kronen-Arena | Burgtürme mit Fahnen, Zuschauertribüne, Steinboden | der Turmriese |
+
+Die Welten 6–8 sind eigene Designs im Stil bekannter Spiele-Genres (Block-Welt, Battle-Royale-Insel,
+Burg-Arena). Sie verwenden bewusst keine Namen, Figuren oder Grafiken fremder Spiele – das wäre eine
+Markenverletzung und würde im Play Store abgelehnt.
 
 Jede Welt hat Level 1–10 und danach ihren Endgegner. **Alle Welten sind gleich schwer**: gleiche Hindernisse,
 gleiche Effekte, gleiche Boss-Angriffe, nur das Aussehen ist anders. Die Signalfarben (orange, blau, cyan, lila,
 gelb, türkis, rote/grüne Kugeln) sind überall gleich. Nach einem Sieg geht es in der nächsten Welt weiter.
-Münzen, Leben, Punkte und Goodie werden mitgenommen. Nach Welt 5 ist das Spiel gewonnen.
+Münzen, Leben, Punkte und Goodie werden mitgenommen. Nach Welt 8 ist das Spiel gewonnen.
 
 Im Menü lassen sich erreichte Welten direkt starten. **In der Debug-APK sind alle Welten freigeschaltet**
 (zum Ausprobieren), in der Store-Version nur die bereits erreichten.

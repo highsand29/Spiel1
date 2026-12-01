@@ -1328,7 +1328,7 @@ class GameWorld(private val random: Random = Random.Default) {
         const val TRAIL_LENGTH = 32
 
         // Welten und Goodies
-        const val WORLD_COUNT = 5
+        const val WORLD_COUNT = 8
         const val COINS_PER_GOODIE = 20
         const val GOODIE_DURATION = 10f
         const val FLY_SPEED = 1.6f

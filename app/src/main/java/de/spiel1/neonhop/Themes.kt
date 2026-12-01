@@ -63,6 +63,25 @@ enum class WorldTheme(
         block = Color(0xFFFF6FD0), accent = Color(0xFFFFB3F0),
         skyTop = Color(0xFF2A0630), skyBottom = Color(0xFF8A2A7A), ground = Color(0xFF3A0838),
         shaft = Color(0xFFFF9BE0),
+    ),
+    // Eigene Welten im Stil bekannter Spiele-Genres (keine fremden Figuren, Namen oder Grafiken)
+    BLOCKS(
+        "Klotzland", "der Klotz-Golem",
+        block = Color(0xFF4CFFB0), accent = Color(0xFF7CFF6A),
+        skyTop = Color(0xFF061633), skyBottom = Color(0xFF1C5A7A), ground = Color(0xFF2A1A0E),
+        shaft = Color(0xFF7CFF6A),
+    ),
+    STORM(
+        "Sturm-Insel", "das Sturmauge",
+        block = Color(0xFFFF5C8A), accent = Color(0xFFFFB04A),
+        skyTop = Color(0xFF1A0A2E), skyBottom = Color(0xFFB8486A), ground = Color(0xFF2A1430),
+        shaft = Color(0xFFB45CFF),
+    ),
+    ARENA(
+        "Kronen-Arena", "der Turmriese",
+        block = Color(0xFF9DB4FF), accent = Color(0xFFFFD84A),
+        skyTop = Color(0xFF0A1030), skyBottom = Color(0xFF2E3A7A), ground = Color(0xFF1E1A2A),
+        shaft = Color(0xFF9DB4FF),
     );
 
     companion object {
@@ -91,6 +110,9 @@ fun DrawScope.drawThemeLandscape(
         WorldTheme.ICE -> iceSky(stars, u, t, scroll, alpha)
         WorldTheme.MOON -> moonSky(stars, u, t, scroll, alpha)
         WorldTheme.CANDY -> candySky(stars, u, t, scroll, alpha)
+        WorldTheme.BLOCKS -> blockSky(u, t, scroll, alpha)
+        WorldTheme.STORM -> stormSky(stars, u, t, scroll, alpha)
+        WorldTheme.ARENA -> arenaSky(stars, u, t, scroll, alpha)
     }
     // Boden
     val groundTop = GROUND_Y * u
@@ -101,6 +123,9 @@ fun DrawScope.drawThemeLandscape(
         WorldTheme.ICE -> perspectiveGrid(Color(0xFF8CF5FF), u, scroll, alpha * 0.8f)
         WorldTheme.MOON -> moonGround(u, scroll, alpha)
         WorldTheme.CANDY -> candyGround(u, scroll, alpha)
+        WorldTheme.BLOCKS -> blockGround(u, scroll, alpha)
+        WorldTheme.STORM -> stormGround(u, t, scroll, alpha)
+        WorldTheme.ARENA -> arenaGround(u, scroll, alpha)
     }
 }
 
@@ -372,6 +397,210 @@ private fun DrawScope.candyGround(u: Float, scroll: Float, alpha: Float) {
     drawPath(drip, Color(0xFFFFE6F7).copy(alpha = 0.8f * alpha))
 }
 
+// ---- Klotzland: alles aus Würfeln ----
+private fun DrawScope.blockSky(u: Float, t: Float, scroll: Float, alpha: Float) {
+    val tile = 0.04f * u
+    // eckige Sonne
+    val sun = Offset(size.width * 0.75f, 0.2f * u)
+    drawRect(Color(0xFFFFE14A).copy(alpha = 0.18f * alpha), sun - Offset(tile * 3, tile * 3), Size(tile * 6, tile * 6))
+    drawRect(Color(0xFFFFE14A).copy(alpha = alpha), sun - Offset(tile * 1.5f, tile * 1.5f), Size(tile * 3, tile * 3))
+    // Klotzwolken
+    for (k in 0 until 4) {
+        val x = posMod(k * 0.8f * u - scroll * u * 0.08f, size.width + 0.6f * u) - 0.3f * u
+        val y = (0.1f + 0.07f * (k % 2)) * u
+        val shape = listOf(0 to 0, 1 to 0, 2 to 0, 3 to 0, 1 to -1, 2 to -1)
+        for ((cx, cy) in shape) {
+            drawRect(Color.White.copy(alpha = 0.28f * alpha), Offset(x + cx * tile * 1.5f, y + cy * tile * 1.5f), Size(tile * 1.5f, tile * 1.5f))
+        }
+    }
+    // Hügel aus Würfeln (zwei Ebenen Parallaxe)
+    for (layer in 0..1) {
+        val speed = if (layer == 0) 0.15f else 0.35f
+        val step = tile * (if (layer == 0) 1.5f else 2f)
+        val color = if (layer == 0) Color(0xFF14405A) else Color(0xFF1A5A3A)
+        val edge = if (layer == 0) Color(0xFF4CC8FF) else Color(0xFF7CFF6A)
+        var x = -posMod(scroll * u * speed, step) - step
+        while (x < size.width + step) {
+            // sanfte, stufige Hügel statt zufälliger Säulen
+            val col = ((x + scroll * u * speed) / step).toInt() + layer * 17
+            val tiles = (3f + 2.2f * sin(col * 0.35f) + 1.3f * sin(col * 0.11f + 1f)).let { Math.round(it).coerceAtLeast(1) }
+            val h = tiles * step * (if (layer == 0) 0.9f else 0.55f)
+            val top = GROUND_Y * u - h
+            drawRect(color.copy(alpha = alpha), Offset(x, top), Size(step, h))
+            drawRect(edge.copy(alpha = 0.45f * alpha), Offset(x, top), Size(step, step * 0.25f))
+            drawRect(edge.copy(alpha = 0.18f * alpha), Offset(x, top), Size(step, h), style = Stroke(1.5f))
+            x += step
+        }
+    }
+    // schwebende Glitzerwürfel
+    for (k in 0 until 10) {
+        val x = posMod(k * 0.37f * u - scroll * u * 0.2f, size.width)
+        val y = (0.15f + 0.45f * ((k * 53 % 10) / 10f)) * u + sin(t * 1.5f + k) * 0.02f * u
+        drawRect(Color(0xFF7CFF6A).copy(alpha = (0.3f + 0.3f * sin(t * 3f + k)) * alpha), Offset(x, y), Size(tile * 0.35f, tile * 0.35f))
+    }
+}
+
+private fun DrawScope.blockGround(u: Float, scroll: Float, alpha: Float) {
+    val groundTop = GROUND_Y * u
+    val tile = 0.06f * u
+    var x = -posMod(scroll * u, tile)
+    while (x < size.width + tile) {
+        // Grasschicht
+        drawRect(Color(0xFF2EA84A).copy(alpha = alpha), Offset(x, groundTop), Size(tile, tile * 0.3f))
+        // Erd- und Steinkacheln mit Fugen
+        var y = groundTop + tile * 0.3f
+        var row = 0
+        while (y < size.height) {
+            val c = if (row < 2) Color(0xFF5A3A1E) else Color(0xFF3A3A48)
+            drawRect(c.copy(alpha = alpha), Offset(x, y), Size(tile, tile))
+            drawRect(Color.Black.copy(alpha = 0.35f * alpha), Offset(x, y), Size(tile, tile), style = Stroke(2f))
+            y += tile; row++
+        }
+        x += tile
+    }
+    drawLine(Color(0xFF7CFF6A).copy(alpha = alpha), Offset(0f, groundTop), Offset(size.width, groundTop), strokeWidth = 3f)
+}
+
+// ---- Sturm-Insel: Abendhimmel, Sturmwand, Kisten am Fallschirm ----
+private fun DrawScope.stormSky(stars: List<Triple<Float, Float, Float>>, u: Float, t: Float, scroll: Float, alpha: Float) {
+    twinklingStars(stars, u, t, scroll, alpha * 0.6f, maxY = 0.35f)
+    // tiefstehende Sonne
+    val sun = Offset(size.width * 0.32f, GROUND_Y * u - 0.3f * u)
+    drawCircle(Brush.radialGradient(listOf(Color(0xFFFFB04A).copy(alpha = 0.5f * alpha), Color.Transparent), sun, 0.4f * u), 0.4f * u, sun)
+    drawCircle(Color(0xFFFFD08A).copy(alpha = alpha), 0.1f * u, sun)
+    // Sturmwand rechts: violette, wabernde Wolkensäule mit Blitzen
+    val wallX = size.width * 0.78f
+    val wall = Path()
+    wall.moveTo(size.width, 0f)
+    var y = 0f
+    while (y <= GROUND_Y * u) {
+        val wob = sin(y / u * 9f + t * 2f) * 0.03f * u + sin(y / u * 23f - t * 3f) * 0.012f * u
+        wall.lineTo(wallX + wob, y)
+        y += 0.02f * u
+    }
+    wall.lineTo(size.width, GROUND_Y * u); wall.close()
+    drawPath(wall, Brush.horizontalGradient(listOf(Color(0xFFB45CFF).copy(alpha = 0.25f * alpha), Color(0xFF5A1A8A).copy(alpha = 0.7f * alpha)), startX = wallX - 0.05f * u, endX = size.width))
+    if (((t * 1.7f) % 3f) < 0.12f) {
+        val bolt = Path().apply {
+            moveTo(wallX + 0.1f * u, 0.05f * u); lineTo(wallX + 0.05f * u, 0.25f * u); lineTo(wallX + 0.12f * u, 0.27f * u); lineTo(wallX + 0.06f * u, 0.5f * u)
+        }
+        drawPath(bolt, Color.White.copy(alpha = alpha), style = Stroke(4f))
+        drawRect(Color.White.copy(alpha = 0.08f * alpha))
+    }
+    // ferne Inseln mit Palmen
+    val spacing = 0.9f * u
+    var x = -posMod(scroll * u * 0.18f, spacing) - spacing
+    while (x < size.width + spacing) {
+        val hill = Path().apply {
+            moveTo(x, GROUND_Y * u); quadraticTo(x + 0.25f * u, GROUND_Y * u - 0.16f * u, x + 0.5f * u, GROUND_Y * u); close()
+        }
+        drawPath(hill, Color(0xFF3A1A40).copy(alpha = alpha))
+        val palm = Offset(x + 0.25f * u, GROUND_Y * u - 0.12f * u)
+        drawLine(Color(0xFF3A1A40).copy(alpha = alpha), palm, palm - Offset(-0.02f * u, 0.12f * u), strokeWidth = 0.012f * u)
+        for (k in 0 until 5) {
+            val a = (-160f + k * 35f) * PI.toFloat() / 180f
+            val top = palm - Offset(-0.02f * u, 0.12f * u)
+            drawLine(Color(0xFF3A1A40).copy(alpha = alpha), top, top + Offset(cos(a), sin(a) + 0.4f) * (0.07f * u), strokeWidth = 0.01f * u)
+        }
+        x += spacing
+    }
+    // Versorgungskisten schweben am Fallschirm herab
+    for (k in 0 until 2) {
+        val cx = posMod(k * 1.1f * u + 0.4f * u - scroll * u * 0.3f, size.width * 0.75f)
+        val cy = posMod(t * 0.03f * u + k * 0.3f * u, 0.55f * u) + 0.05f * u
+        val sway = sin(t * 1.5f + k) * 0.01f * u
+        drawArc(Color(0xFF4CC8FF).copy(alpha = 0.8f * alpha), 180f, 180f, true, Offset(cx - 0.05f * u + sway, cy - 0.04f * u), Size(0.1f * u, 0.07f * u))
+        drawLine(Color.White.copy(alpha = 0.5f * alpha), Offset(cx - 0.045f * u + sway, cy - 0.005f * u), Offset(cx - 0.015f * u, cy + 0.06f * u), strokeWidth = 1.5f)
+        drawLine(Color.White.copy(alpha = 0.5f * alpha), Offset(cx + 0.045f * u + sway, cy - 0.005f * u), Offset(cx + 0.015f * u, cy + 0.06f * u), strokeWidth = 1.5f)
+        drawRect(Color(0xFFB45CFF).copy(alpha = alpha), Offset(cx - 0.02f * u, cy + 0.06f * u), Size(0.04f * u, 0.035f * u))
+        drawRect(Color(0xFFFFD84A).copy(alpha = alpha), Offset(cx - 0.02f * u, cy + 0.074f * u), Size(0.04f * u, 0.006f * u))
+    }
+}
+
+private fun DrawScope.stormGround(u: Float, t: Float, scroll: Float, alpha: Float) {
+    val groundTop = GROUND_Y * u
+    // Sand mit Wellenlinien
+    for (row in 0 until 4) {
+        val y = groundTop + (0.04f + row * 0.045f) * u
+        val path = Path()
+        var px = -posMod(scroll * u * (1f + row * 0.15f), 0.3f * u) - 0.3f * u
+        path.moveTo(px, y)
+        while (px < size.width + 0.3f * u) {
+            path.quadraticTo(px + 0.075f * u, y - 0.012f * u, px + 0.15f * u, y)
+            path.quadraticTo(px + 0.225f * u, y + 0.012f * u, px + 0.3f * u, y)
+            px += 0.3f * u
+        }
+        drawPath(path, Color(0xFFFFB04A).copy(alpha = (0.3f - row * 0.06f) * alpha), style = Stroke(2f))
+    }
+    // violetter Sturmnebel am rechten Rand
+    drawRect(
+        Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFF5A1A8A).copy(alpha = (0.4f + 0.1f * sin(t * 2f)) * alpha)), startX = size.width * 0.75f, endX = size.width),
+        Offset(size.width * 0.75f, groundTop), Size(size.width * 0.25f, size.height - groundTop),
+    )
+}
+
+// ---- Kronen-Arena: Burgtürme, Tribüne, Steinboden ----
+private fun DrawScope.arenaSky(stars: List<Triple<Float, Float, Float>>, u: Float, t: Float, scroll: Float, alpha: Float) {
+    twinklingStars(stars, u, t, scroll, alpha, maxY = 0.4f)
+    // Tribüne mit Zuschauer-Lichtpunkten
+    val standTop = GROUND_Y * u - 0.22f * u
+    drawRect(Color(0xFF1A1640).copy(alpha = alpha), Offset(0f, standTop), Size(size.width, 0.22f * u))
+    for (row in 0 until 4) {
+        val y = standTop + (0.03f + row * 0.045f) * u
+        var x = -posMod(scroll * u * 0.25f, 0.05f * u)
+        var k = 0
+        while (x < size.width) {
+            val colors = listOf(Color(0xFF4C8BFF), Color(0xFFFF4C6A), Color(0xFFFFD84A))
+            val bounce = if ((k + row) % 3 == 0) sin(t * 8f + k) * 0.005f * u else 0f
+            drawCircle(colors[(k + row) % 3].copy(alpha = 0.55f * alpha), 0.009f * u, Offset(x, y + bounce))
+            x += 0.05f * u; k++
+        }
+    }
+    drawLine(Color(0xFFFFD84A).copy(alpha = 0.6f * alpha), Offset(0f, standTop), Offset(size.width, standTop), strokeWidth = 3f)
+    // Burgtürme mit Fahnen (Parallaxe)
+    val spacing = 1.1f * u
+    var x = -posMod(scroll * u * 0.3f, spacing) - spacing
+    var i = 0
+    while (x < size.width + spacing) {
+        val blue = i % 2 == 0
+        val c = if (blue) Color(0xFF2E4A9A) else Color(0xFF9A2E4A)
+        val edge = if (blue) Color(0xFF6E9BFF) else Color(0xFFFF6E8A)
+        val w = 0.14f * u
+        val h = 0.38f * u
+        val top = GROUND_Y * u - h
+        drawRect(c.copy(alpha = alpha), Offset(x, top), Size(w, h))
+        for (k in 0 until 4) if (k % 2 == 0) drawRect(c.copy(alpha = alpha), Offset(x + k * w / 4, top - 0.03f * u), Size(w / 4, 0.03f * u))
+        drawRect(edge.copy(alpha = 0.6f * alpha), Offset(x, top), Size(w, h), style = Stroke(2f))
+        // Fenster
+        drawRect(Color(0xFFFFD84A).copy(alpha = (0.5f + 0.3f * sin(t * 2f + i)) * alpha), Offset(x + w * 0.4f, top + h * 0.3f), Size(w * 0.2f, h * 0.15f))
+        // Fahne
+        val pole = Offset(x + w / 2, top - 0.03f * u)
+        drawLine(Color.White.copy(alpha = 0.7f * alpha), pole, pole - Offset(0f, 0.1f * u), strokeWidth = 2f)
+        val flag = Path().apply {
+            moveTo(pole.x, pole.y - 0.1f * u)
+            quadraticTo(pole.x + 0.04f * u, pole.y - 0.1f * u + sin(t * 4f + i) * 0.01f * u, pole.x + 0.07f * u, pole.y - 0.085f * u)
+            lineTo(pole.x, pole.y - 0.065f * u); close()
+        }
+        drawPath(flag, edge.copy(alpha = alpha))
+        x += spacing; i++
+    }
+}
+
+private fun DrawScope.arenaGround(u: Float, scroll: Float, alpha: Float) {
+    val groundTop = GROUND_Y * u
+    // Steinplatten im Versatz
+    val tile = 0.12f * u
+    for (row in 0 until 4) {
+        val y = groundTop + row * tile * 0.5f
+        var x = -posMod(scroll * u + row * tile * 0.5f, tile) - tile
+        while (x < size.width + tile) {
+            drawRect(Color(0xFF3A3650).copy(alpha = alpha), Offset(x + 2f, y + 2f), Size(tile - 4f, tile * 0.5f - 4f))
+            x += tile
+        }
+    }
+    drawLine(Color(0xFFFFD84A).copy(alpha = alpha), Offset(0f, groundTop), Offset(size.width, groundTop), strokeWidth = 3f)
+}
+
 // =====================================================================
 // Endgegner – gleiche Spielmechanik, eigenes Aussehen
 // =====================================================================
@@ -399,6 +628,9 @@ fun DrawScope.drawThemeBoss(theme: WorldTheme, b: GameWorld.Boss, x: Float, y: F
         WorldTheme.ICE -> iceCrystal(look)
         WorldTheme.MOON -> moonShip(look)
         WorldTheme.CANDY -> candyKing(look)
+        WorldTheme.BLOCKS -> blockGolem(look)
+        WorldTheme.STORM -> stormEye(look)
+        WorldTheme.ARENA -> towerGiant(look)
     }
     if (b.flash > 0f) drawCircle(Color.White.copy(alpha = 0.7f * b.flash), look.r * 1.2f, look.c)
 }
@@ -582,4 +814,103 @@ private fun DrawScope.candyKing(l: BossLook) {
     // Mund
     drawArc(Color(0xFF3A0838).copy(alpha = l.flicker), 200f, 140f, false, c - Offset(r * 0.35f, r * 0.05f), Size(r * 0.7f, r * 0.5f), style = Stroke(5f))
     if (abs(l.charge) > 0f) drawCircle(BossRed.copy(alpha = 0.3f * l.charge), r * 0.2f, c + Offset(0f, r * 0.15f))
+}
+
+// Klotzland: der Klotz-Golem (aus Würfeln zusammengesetzt)
+private fun DrawScope.blockGolem(l: BossLook) {
+    val c = l.c; val r = l.r; val t = l.t
+    val cube = r * 0.42f
+    val green = Color(0xFF7CFF6A)
+    fun block(gx: Float, gy: Float, color: Color) {
+        val tl = c + Offset(gx * cube - cube / 2, gy * cube - cube / 2)
+        drawRect(color.copy(alpha = l.flicker), tl, Size(cube, cube))
+        drawRect(green.copy(alpha = 0.75f * l.flicker), tl, Size(cube, cube), style = Stroke(2.5f))
+        drawRect(Color.White.copy(alpha = 0.15f * l.flicker), tl, Size(cube, cube * 0.2f))
+    }
+    // Arme schwingen auf und ab
+    val arm = sin(t * 3f) * 0.4f
+    for (k in 0..2) { block(-2.2f, -0.6f + k + arm, Color(0xFF3A5A3A)); block(2.2f, -0.6f + k - arm, Color(0xFF3A5A3A)) }
+    // Körper 3×3, Kopf darüber
+    for (gx in -1..1) for (gy in 0..2) block(gx.toFloat(), gy.toFloat() - 0.2f, Color(0xFF4A6A4A))
+    for (gx in -1..1) block(gx.toFloat(), -1.4f, Color(0xFF5A7A5A))
+    // leuchtender Kern
+    drawRect(green.copy(alpha = (0.6f + 0.4f * l.charge) * l.flicker), c + Offset(-cube * 0.35f, cube * 0.45f), Size(cube * 0.7f, cube * 0.7f))
+    // Augenschlitz mit Pupille, die dem Spieler folgt
+    val eyeC = c + Offset(0f, -1.4f * cube)
+    drawRect(Color.Black.copy(alpha = l.flicker), eyeC - Offset(cube * 1.2f, cube * 0.18f), Size(cube * 2.4f, cube * 0.36f))
+    val d = l.player - eyeC
+    val len = kotlin.math.sqrt(d.x * d.x + d.y * d.y).coerceAtLeast(1f)
+    val px = (d.x / len) * cube * 0.8f
+    drawRect(green.copy(alpha = l.flicker), eyeC + Offset(px - cube * 0.25f, -cube * 0.12f), Size(cube * 0.5f, cube * 0.24f))
+}
+
+// Sturm-Insel: das Sturmauge (Wirbel mit Blitzauge)
+private fun DrawScope.stormEye(l: BossLook) {
+    val c = l.c; val r = l.r; val t = l.t
+    // Wirbelarme
+    for (arm in 0 until 4) {
+        val p = Path()
+        for (k in 0..30) {
+            val f = k / 30f
+            val a = arm * PI.toFloat() / 2f + f * 3.5f - t * 2f
+            val rr = r * (0.4f + 1.1f * f)
+            val pt = c + Offset(cos(a) * rr, sin(a) * rr * 0.8f)
+            if (k == 0) p.moveTo(pt.x, pt.y) else p.lineTo(pt.x, pt.y)
+        }
+        drawPath(p, Color(0xFFB45CFF).copy(alpha = 0.8f * l.flicker), style = Stroke(r * 0.12f))
+        drawPath(p, Color(0xFFE0B0FF).copy(alpha = 0.5f * l.flicker), style = Stroke(r * 0.04f))
+    }
+    // dunkle Wolkenkugel
+    drawCircle(Color(0xFF2A1040).copy(alpha = l.flicker), r * 0.75f, c)
+    drawCircle(Color(0xFFB45CFF).copy(alpha = l.flicker), r * 0.75f, c, style = Stroke(5f))
+    // Blitze um das Auge (öfter, wenn er gleich angreift)
+    if (((t * (3f + 6f * l.charge)) % 1f) < 0.3f) {
+        for (k in 0 until 3) {
+            val a = k * 2.1f + t
+            val start = c + Offset(cos(a), sin(a)) * (r * 0.75f)
+            val mid = c + Offset(cos(a + 0.2f), sin(a + 0.2f)) * (r * 1.05f)
+            val end = c + Offset(cos(a - 0.1f), sin(a - 0.1f)) * (r * 1.35f)
+            drawLine(Color.White.copy(alpha = l.flicker), start, mid, strokeWidth = 3f)
+            drawLine(Color.White.copy(alpha = l.flicker), mid, end, strokeWidth = 3f)
+        }
+    }
+    eye(c, r * 0.36f, l, iris = Color(0xFFFFD84A))
+}
+
+// Kronen-Arena: der Turmriese (lebender Burgturm mit Krone und Kanone)
+private fun DrawScope.towerGiant(l: BossLook) {
+    val c = l.c; val r = l.r; val t = l.t
+    val stone = Color(0xFF4A4A6A)
+    val w = r * 1.5f
+    val h = r * 1.9f
+    val top = c.y - h * 0.45f
+    // Turmkörper mit Mauersteinen
+    drawRect(stone.copy(alpha = l.flicker), Offset(c.x - w / 2, top), Size(w, h))
+    for (row in 0 until 6) {
+        val y = top + row * h / 6
+        drawLine(Color.Black.copy(alpha = 0.3f * l.flicker), Offset(c.x - w / 2, y), Offset(c.x + w / 2, y), strokeWidth = 2f)
+        val off = if (row % 2 == 0) 0f else w / 6
+        var x = c.x - w / 2 + off
+        while (x < c.x + w / 2) { drawLine(Color.Black.copy(alpha = 0.3f * l.flicker), Offset(x, y), Offset(x, y + h / 6), strokeWidth = 2f); x += w / 3 }
+    }
+    drawRect(Color(0xFF9DB4FF).copy(alpha = l.flicker), Offset(c.x - w / 2, top), Size(w, h), style = Stroke(4f))
+    // Zinnen
+    for (k in 0 until 5) if (k % 2 == 0) {
+        drawRect(stone.copy(alpha = l.flicker), Offset(c.x - w / 2 + k * w / 5, top - r * 0.25f), Size(w / 5, r * 0.25f))
+        drawRect(Color(0xFF9DB4FF).copy(alpha = l.flicker), Offset(c.x - w / 2 + k * w / 5, top - r * 0.25f), Size(w / 5, r * 0.25f), style = Stroke(3f))
+    }
+    // Krone schwebt darüber
+    val crownY = top - r * 0.45f + sin(t * 2f) * r * 0.05f
+    val crown = Path().apply {
+        moveTo(c.x - r * 0.4f, crownY + r * 0.2f); lineTo(c.x - r * 0.4f, crownY - r * 0.1f); lineTo(c.x - r * 0.2f, crownY + r * 0.05f)
+        lineTo(c.x, crownY - r * 0.2f); lineTo(c.x + r * 0.2f, crownY + r * 0.05f); lineTo(c.x + r * 0.4f, crownY - r * 0.1f)
+        lineTo(c.x + r * 0.4f, crownY + r * 0.2f); close()
+    }
+    drawPath(crown, Gold.copy(alpha = l.flicker))
+    // Kanone zeigt nach links (zum Spieler), Mündung glüht vor dem Schuss
+    val muzzle = Offset(c.x - w / 2 - r * 0.45f, c.y + r * 0.45f)
+    drawRect(Color(0xFF2A2A3A).copy(alpha = l.flicker), Offset(muzzle.x, muzzle.y - r * 0.12f), Size(r * 0.55f, r * 0.24f))
+    drawCircle(BossRed.copy(alpha = (0.3f + 0.7f * l.charge) * l.flicker), r * (0.1f + 0.08f * l.charge), muzzle)
+    // Fenster-Auge
+    eye(Offset(c.x, top + h * 0.3f), r * 0.3f, l)
 }
