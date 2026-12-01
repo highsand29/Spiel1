@@ -32,7 +32,7 @@ class GameWorld(private val random: Random = Random.Default) {
 
     /** Ereignisse für die Oberfläche (Sound, Vibration, Speichern). */
     enum class Event {
-        NEW_GAME, JUMP, DOUBLE_JUMP, COIN, CRASH, GAME_OVER, CHECKPOINT, EXTRA_LIFE, LEVEL_UP,
+        NEW_GAME, JUMP, DOUBLE_JUMP, COIN, BIG_COIN, CRASH, GAME_OVER, CHECKPOINT, EXTRA_LIFE, LEVEL_UP,
         REVERSE, GRAVITY, SHAFT_ENTER, SHAFT_EXIT,
         BOSS_APPEAR, BOSS_SHOT, BOSS_HIT, BOSS_DEFEATED, WORLD_CLEAR, WON,
         GOODIE_READY, GOODIE_START, GOODIE_END, SHIELD_SMASH,
@@ -61,7 +61,10 @@ class GameWorld(private val random: Random = Random.Default) {
      * [extraGap] = zusätzliche Erholungszeit (Sekunden) danach.
      * [inShaft] = darf im Schacht vorkommen. [special] = Sonder-Ereignis (selten, nie direkt hintereinander).
      */
-    enum class Pattern(val minLevel: Int, val extraGap: Float = 0f, val inShaft: Boolean = false, val special: Boolean = false) {
+    enum class Pattern(
+        val minLevel: Int, val extraGap: Float = 0f, val inShaft: Boolean = false, val special: Boolean = false,
+        val onlyWithFlight: Boolean = false,
+    ) {
         SINGLE(1, inShaft = true),            // einzelner Block
         DOUBLE(1, inShaft = true),            // zwei Blöcke hintereinander
         HANGING(1, inShaft = true),           // Pfeiler von oben
@@ -80,6 +83,11 @@ class GameWorld(private val random: Random = Random.Default) {
         BLOCK_HANGING(7, 0.15f),              // über Block springen, danach tief bleiben
         PLATFORM_HANGING(7, 0.15f),           // auf blauem Pfeiler unter hängendem durch
         TALL_DOUBLE(8, 0.2f),                 // Block und direkt danach ein Turm
+        PIT(2, 0.1f, inShaft = true),         // Abgrund im Boden: drüberspringen
+        PIT_WIDE(5, 0.15f),                   // breiter Abgrund: weiter Sprung (Doppelsprung hilft)
+        PIT_BLOCK(7, 0.15f),                  // Abgrund, direkt danach ein Block
+        /** Versteckte Höhle an der Decke – nur fliegend erreichbar, voller Münzen. Kommt nur beim Fliegen. */
+        CAVE(1, 0.1f, onlyWithFlight = true),
     }
 
     enum class Kind {
@@ -93,6 +101,8 @@ class GameWorld(private val random: Random = Random.Default) {
         SHAFT_DOWN, // Tor in einen Schacht nach unten
         SHOT,       // rote Kugel des Endbosses, tödlich
         ORB,        // grüne Kugel des Endbosses: anspringen = zurückschleudern
+        PIT,        // Abgrund im Boden (kein Hindernis zum Anstoßen – man fällt hinein)
+        CAVE,       // Fels der versteckten Höhle an der Decke (tödlich)
     }
 
     /** Hindernis als Rechteck: [top]/[bottom] in y. [vx] = Eigengeschwindigkeit (Boss-Geschosse). */
@@ -120,10 +130,16 @@ class GameWorld(private val random: Random = Random.Default) {
             fun platform(x: Float, w: Float, h: Float) = Obstacle(x, w, GROUND_Y - h, GROUND_Y, Kind.PLATFORM)
             fun reverse(x: Float, w: Float = 0.05f) = Obstacle(x, w, CEILING, GROUND_Y, Kind.REVERSE)
             fun gate(x: Float, kind: Kind) = Obstacle(x, 0.06f, CEILING, GROUND_Y, kind)
+            fun pit(x: Float, w: Float) = Obstacle(x, w, GROUND_Y, GROUND_Y + 0.5f, Kind.PIT)
+            /** Boden der Höhle: Felsplatte unter dem Höhlengang an der Decke. */
+            fun caveFloor(x: Float, w: Float) = Obstacle(x, w, CAVE_FLOOR_TOP, CAVE_FLOOR_BOTTOM, Kind.CAVE)
         }
     }
 
-    data class Coin(var x: Float, var y: Float, var collected: Boolean = false)
+    /** Münze; [value] > 1 = seltene Mehrfach-Münze (z. B. 10×), schwer zu erreichen. */
+    data class Coin(var x: Float, var y: Float, var collected: Boolean = false, val value: Int = 1) {
+        val radius: Float get() = if (value > 1) BIG_COIN_RADIUS else COIN_RADIUS
+    }
 
     data class Particle(
         var x: Float, var y: Float,
@@ -468,7 +484,7 @@ class GameWorld(private val random: Random = Random.Default) {
         goodieReady = null
         activeGoodie = g
         goodieTime = GOODIE_DURATION
-        if (g == Goodie.FLY) { playerVy = min(playerVy, 0f); jumpsUsed = MAX_JUMPS }
+        if (g == Goodie.FLY) { playerVy = min(playerVy, 0f); jumpsUsed = MAX_JUMPS; caveThisFlight = false }
         emit(Event.GOODIE_START)
         burst(PLAYER_X + playerSize / 2, playerY + playerSize / 2, 30, hue = goodieHue(g), power = 1.3f)
         return true
@@ -536,15 +552,21 @@ class GameWorld(private val random: Random = Random.Default) {
                 min(max(playerVy, 0f) + GRAVITY * 0.15f * dt, 0.45f) // Schwung nach oben verfällt sofort
             }
             playerY += playerVy * dt
-            if (playerY < FLY_CEILING) { playerY = FLY_CEILING; playerVy = 0f }
+            // Decke: Bildschirmrand – oder in der Höhle deren Felsdecke
+            val inCave = obstacles.any {
+                it.kind == Kind.CAVE && PLAYER_X + playerSize > it.x && PLAYER_X < it.x + it.width && playerY < it.top
+            }
+            val ceiling = if (inCave) CAVE_ROOF else FLY_CEILING
+            if (playerY < ceiling) { playerY = ceiling; playerVy = 0f }
         } else {
             playerVy += GRAVITY * dt
             playerY += playerVy * dt
         }
-        // Boden: Erdboden oder Oberseite eines blauen Pfeilers unter dem Spieler
-        var support = GROUND_Y
+        // Boden: Erdboden (außer über einem Abgrund) oder Oberseite eines blauen Pfeilers unter dem Spieler
+        val overPit = !isFlying && obstacles.any { it.kind == Kind.PIT && PLAYER_X + pad >= it.x && PLAYER_X + playerSize - pad <= it.x + it.width }
+        var support = if (overPit) PIT_DEPTH else GROUND_Y
         for (o in obstacles) {
-            if (o.kind == Kind.PLATFORM && PLAYER_X + playerSize - pad > o.x && PLAYER_X + pad < o.x + o.width &&
+            if ((o.kind == Kind.PLATFORM || o.kind == Kind.CAVE) && PLAYER_X + playerSize - pad > o.x && PLAYER_X + pad < o.x + o.width &&
                 prevBottom <= o.top + LAND_TOLERANCE
             ) support = min(support, o.top)
         }
@@ -557,6 +579,20 @@ class GameWorld(private val random: Random = Random.Default) {
             rotation = (Math.round(rotation / 90f) * 90f) % 360f
         } else {
             rotation = (rotation + 360f * dt * 1.4f) % 360f
+        }
+
+        // In den Abgrund gefallen?
+        if (playerY + playerSize > GROUND_Y + PIT_FALL_MARGIN) {
+            if (isShielded) {
+                // Schutzschild rettet: zurück nach oben schleudern
+                playerVy = -JUMP_VELOCITY * 1.15f
+                jumpsUsed = 1
+                burst(PLAYER_X + playerSize / 2, GROUND_Y, 20, hue = 300, power = 1.3f)
+                emit(Event.SHIELD_SMASH)
+            } else {
+                die()
+                return true
+            }
         }
 
         trail.addFirst(distance to playerY + playerSize / 2)
@@ -592,7 +628,9 @@ class GameWorld(private val random: Random = Random.Default) {
                     Kind.GRAVITY -> if (!o.used) { flipGravity(o); return false }
                     Kind.SHAFT_UP, Kind.SHAFT_DOWN -> if (!o.used) { enterShaft(o); return false }
                     Kind.ORB -> deflect = o
-                    Kind.PLATFORM -> if (playerY + playerSize <= o.top + LAND_TOLERANCE) continue else { if (!hit(o)) return true }
+                    Kind.PIT -> Unit // Abgrund: wird oben beim Boden behandelt
+                    // auf blauen Pfeilern und dem Höhlenboden darf man stehen – nur seitlich ist es tödlich
+                    Kind.PLATFORM, Kind.CAVE -> if (playerY + playerSize <= o.top + LAND_TOLERANCE) continue else { if (!hit(o)) return true }
                     else -> if (!hit(o)) return true
                 }
             }
@@ -649,22 +687,26 @@ class GameWorld(private val random: Random = Random.Default) {
     private fun collectCoins() {
         val cx = PLAYER_X + playerSize / 2
         val cy = playerY + playerSize / 2
-        val r = playerSize * 0.5f + COIN_RADIUS
         for (g in coinList) {
+            val r = playerSize * 0.5f + g.radius
             if (!g.collected && (cx - g.x) * (cx - g.x) + (cy - g.y) * (cy - g.y) < r * r) {
                 g.collected = true
-                coins++
-                emit(Event.COIN)
-                if (coins % COINS_PER_LIFE == 0 && lives < MAX_LIVES) {
-                    lives++
-                    lifeFlash = FLASH_TIME
-                    emit(Event.EXTRA_LIFE)
+                val before = coins
+                coins += g.value
+                emit(if (g.value > 1) Event.BIG_COIN else Event.COIN)
+                // Meilensteine über die Grenze zählen (eine 10er-Münze kann über mehrere springen)
+                repeat(coins / COINS_PER_LIFE - before / COINS_PER_LIFE) {
+                    if (lives < MAX_LIVES) {
+                        lives++
+                        lifeFlash = FLASH_TIME
+                        emit(Event.EXTRA_LIFE)
+                    }
                 }
-                if (coins % COINS_PER_GOODIE == 0 && goodieReady == null) {
+                if (coins / COINS_PER_GOODIE > before / COINS_PER_GOODIE && goodieReady == null) {
                     goodieReady = Goodie.entries[random.nextInt(Goodie.entries.size)]
                     emit(Event.GOODIE_READY)
                 }
-                burst(g.x, g.y, 12, hue = 50)
+                burst(g.x, g.y, if (g.value > 1) 40 else 12, hue = if (g.value > 1) 280 else 50, power = if (g.value > 1) 1.4f else 1f)
             }
         }
     }
@@ -874,13 +916,21 @@ class GameWorld(private val random: Random = Random.Default) {
         while (events.size > 64) events.removeFirst() // falls niemand abholt (z. B. in Tests)
     }
 
+    /** Pro Flug höchstens eine Höhle. */
+    private var caveThisFlight = false
+
     private fun spawnPattern() {
-        val pattern = pickPattern()
+        val pattern = if (wantsCave()) Pattern.CAVE else pickPattern()
+        if (pattern == Pattern.CAVE) caveThisFlight = true
         patternsSinceSpecial = if (pattern.special) 0 else patternsSinceSpecial + 1
         if (pattern.special) lastSpecialGroup = specialGroup(pattern)
         val end = addPattern(pattern, nextSpawnX, difficulty)
         nextSpawnX = end + gapAfter(pattern, difficulty, random.nextFloat())
     }
+
+    /** Höhle, sobald man fliegt (einmal pro Flug), solange genug Flugzeit übrig ist. */
+    private fun wantsCave(): Boolean =
+        mode == Mode.RUN && boss == null && isFlying && !caveThisFlight && goodieTime > 5f
 
     private fun pickPattern(): Pattern {
         // kurz vor dem Boss keine Sonder-Ereignisse mehr
@@ -888,7 +938,7 @@ class GameWorld(private val random: Random = Random.Default) {
         // Erst wenn der vorige Wechsel ausgelöst wurde – sonst würde er beim Freiräumen verloren gehen
         val pendingSpecial = obstacles.any { it.isTrigger && !it.used }
         val unlocked = Pattern.entries.filter {
-            it.minLevel <= level &&
+            it.minLevel <= level && !it.onlyWithFlight &&
                 (mode == Mode.RUN || it.inShaft) &&
                 (!it.special || (patternsSinceSpecial >= MIN_PATTERNS_BETWEEN_SPECIALS && !nearBoss && !pendingSpecial))
         }
@@ -953,7 +1003,8 @@ class GameWorld(private val random: Random = Random.Default) {
                 val gap = 0.22f - 0.04f * d
                 block(x, 0.06f, h)
                 block(x + gap, 0.06f, h + 0.04f)
-                coinList += Coin(x + gap / 2 + 0.03f, GROUND_Y - h - 0.22f)
+                if (random.nextFloat() < BIG_COIN_CHANCE) coinList += Coin(x + gap / 2 + 0.03f, BIG_COIN_Y, value = BIG_COIN_VALUE)
+                else coinList += Coin(x + gap / 2 + 0.03f, GROUND_Y - h - 0.22f)
                 x + gap + 0.06f
             }
             Pattern.BAR -> {
@@ -967,6 +1018,7 @@ class GameWorld(private val random: Random = Random.Default) {
                 val h = rnd(0.27f, 0.31f) * TOWER_SCALE
                 block(x, w, h)
                 coinList += Coin(x + w / 2, GROUND_Y - h - 0.06f)
+                if (random.nextFloat() < BIG_COIN_CHANCE) coinList += Coin(x + w / 2, BIG_COIN_Y, value = BIG_COIN_VALUE)
                 x + w
             }
             Pattern.STAIRS -> {
@@ -1053,6 +1105,37 @@ class GameWorld(private val random: Random = Random.Default) {
                 val w = rnd(0.14f, 0.2f)
                 obstacles += Obstacle.hanging(x + 0.06f + gap, w, rnd(0.2f, 0.24f))
                 x + 0.06f + gap + w
+            }
+            Pattern.PIT -> {
+                val w = rnd(0.16f, 0.24f + 0.06f * d)
+                obstacles += Obstacle.pit(x, w)
+                coinArc(x + w / 2, GROUND_Y - 0.2f)
+                x + w
+            }
+            Pattern.PIT_WIDE -> {
+                val w = rnd(0.32f, 0.42f + 0.08f * d)
+                obstacles += Obstacle.pit(x, w)
+                coinArc(x + w / 2, GROUND_Y - 0.26f, n = 5)
+                // seltene 10er-Münze hoch über dem Abgrund
+                if (random.nextFloat() < BIG_COIN_CHANCE * 2) coinList += Coin(x + w / 2, BIG_COIN_Y, value = BIG_COIN_VALUE)
+                x + w
+            }
+            Pattern.PIT_BLOCK -> {
+                val w = rnd(0.18f, 0.26f)
+                obstacles += Obstacle.pit(x, w)
+                val gap = rnd(0.32f, 0.4f)
+                block(x + w + gap, 0.06f, rnd(0.06f, 0.1f))
+                coinArc(x + w / 2, GROUND_Y - 0.2f)
+                x + w + gap + 0.06f
+            }
+            Pattern.CAVE -> {
+                // Felsplatte unter einem Gang an der Decke; im Gang viele Münzen und eine 10er-Münze
+                val w = rnd(1.1f, 1.4f)
+                obstacles += Obstacle.caveFloor(x, w)
+                val y = (CAVE_ROOF + CAVE_FLOOR_TOP) / 2
+                coinRow(x + 0.08f, x + w - 0.2f, y, 12)
+                coinList += Coin(x + w - 0.1f, y, value = BIG_COIN_VALUE)
+                x + w
             }
             Pattern.PLATFORM_HANGING -> {
                 val w = rnd(0.6f, 0.75f)
@@ -1223,6 +1306,20 @@ class GameWorld(private val random: Random = Random.Default) {
         // Richtungswechsel: mindestens so viele normale Muster dazwischen, Gewicht bei der Zufallsauswahl
         const val MIN_PATTERNS_BETWEEN_SPECIALS = 2
         const val SPECIAL_WEIGHT = 8f
+
+        // Abgrund, Mehrfach-Münzen, Höhle
+        /** So tief darf man in den Abgrund sinken, bevor es ein Leben kostet. */
+        const val PIT_FALL_MARGIN = 0.05f
+        const val PIT_DEPTH = 2f
+        const val BIG_COIN_VALUE = 10
+        const val BIG_COIN_RADIUS = 0.03f
+        /** Höhe der 10er-Münzen: nur mit vollem Doppelsprung im höchsten Punkt erreichbar. */
+        const val BIG_COIN_Y = 0.36f
+        const val BIG_COIN_CHANCE = 0.12f
+        /** Höhle: Felsdecke (bremst beim Fliegen), Gang darunter, Felsboden. Unter der Anzeige oben am Rand. */
+        const val CAVE_ROOF = 0.11f
+        const val CAVE_FLOOR_TOP = 0.21f
+        const val CAVE_FLOOR_BOTTOM = 0.27f
 
         // Shop-Extras
         const val TURBO_FACTOR = 1.15f

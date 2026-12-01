@@ -1,0 +1,81 @@
+package de.spiel1.neonhop.device
+
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import de.spiel1.neonhop.GameScreen
+import de.spiel1.neonhop.GameWorld
+import de.spiel1.neonhop.Profile
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Klickt wie ein Mensch durch den Shop – mit echtem Android-Code (Robolectric). */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w800dp-h380dp-land", sdk = [34])
+class ShopClickTest {
+    @get:Rule val compose = createComposeRule()
+
+    /** Fehler aus dem Spiel: Klick auf "Extras" ließ die App abstürzen (ClassCastException in ShopCard). */
+    @Test fun clickExtrasTab() {
+        compose.mainClock.autoAdvance = false // die Spielschleife läuft endlos – Zeit von Hand weiterdrehen
+        compose.setContent { GameScreen(GameWorld(), enableSound = false, initialShopOpen = true, initialProfile = Profile(coins = 300)) }
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNodeWithText("Extras").performClick()
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText("Schnelligkeit").assertExists()
+    }
+
+    /** Alle Abteilungen in jeder Reihenfolge durchklicken, dazwischen kaufen. */
+    @Test fun clickThroughAllTabsAndBuy() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent { GameScreen(GameWorld(), enableSound = false, initialShopOpen = true, initialProfile = Profile(coins = 1000)) }
+        compose.mainClock.advanceTimeBy(300)
+        for (tab in listOf("Extras", "Skins", "Extras", "Schweife", "Extras", "Schweife", "Skins")) {
+            compose.onNodeWithText(tab).performClick()
+            compose.mainClock.advanceTimeBy(200)
+        }
+        compose.onNodeWithText("Extras").performClick()
+        compose.mainClock.advanceTimeBy(200)
+        compose.onNodeWithText("30").performClick() // Schnelligkeit kaufen
+        compose.mainClock.advanceTimeBy(200)
+        compose.onNodeWithText("noch 4 Spiele").assertExists()
+        compose.onNodeWithText("Skins").performClick()
+        compose.mainClock.advanceTimeBy(200)
+        compose.onNodeWithText("60").performClick() // Grüne Tasse kaufen
+        compose.mainClock.advanceTimeBy(200)
+        compose.onNodeWithText("Extras").performClick()
+        compose.mainClock.advanceTimeBy(200)
+        compose.onNodeWithText("noch 4 Spiele").assertExists()
+    }
+
+    /** Pause -> Shop -> alle Abteilungen -> zurück -> abbrechen: mit echten Klicks. */
+    @Test fun pauseShopAndAbortFlow() {
+        compose.mainClock.autoAdvance = false
+        val world = GameWorld()
+        compose.setContent { GameScreen(world, enableSound = false, initialProfile = Profile(coins = 200)) }
+        compose.mainClock.advanceTimeBy(300)
+        compose.runOnIdle { world.start() }
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithContentDescription("Pause").performClick()
+        compose.mainClock.advanceTimeBy(200)
+        compose.onNodeWithText("Shop").performClick()
+        compose.mainClock.advanceTimeBy(200)
+        for (tab in listOf("Extras", "Schweife", "Skins", "Extras")) {
+            compose.onNodeWithText(tab).performClick()
+            compose.mainClock.advanceTimeBy(200)
+        }
+        compose.onNodeWithContentDescription("Schließen").performClick()
+        compose.mainClock.advanceTimeBy(200)
+        compose.onNodeWithText("Spiel abbrechen").performClick()
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithText("Wirklich abbrechen?").performClick()
+        compose.mainClock.advanceTimeBy(300)
+        org.junit.Assert.assertEquals(GameWorld.Phase.MENU, world.phase)
+    }
+}

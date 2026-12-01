@@ -126,6 +126,6 @@ class SoundEngine(context: Context) {
     private companion object {
         const val MUSIC_VOLUME = 0.45f
         /** Erhöhen, wenn sich die Klänge im Synth ändern, damit alte Dateien im Cache ersetzt werden. */
-        const val AUDIO_VERSION = 2
+        const val AUDIO_VERSION = 3
     }
 }

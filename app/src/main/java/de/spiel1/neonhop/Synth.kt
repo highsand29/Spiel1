@@ -21,7 +21,7 @@ object Synth {
     enum class Sfx {
         JUMP, DOUBLE_JUMP, COIN, CRASH, GAME_OVER, CHECKPOINT, EXTRA_LIFE, REVERSE, GRAVITY, SHAFT,
         BOSS_APPEAR, BOSS_SHOT, BOSS_HIT, BOSS_DEFEATED, VICTORY,
-        GOODIE_READY, POWER_UP, POWER_DOWN, SMASH,
+        GOODIE_READY, POWER_UP, POWER_DOWN, SMASH, BIG_COIN,
     }
 
     enum class Track { MAIN, BOSS }
@@ -168,6 +168,13 @@ object Synth {
             noise(0.0, 0.3, 0.8, 0.6, seed = 20, decay = 0.15)
             tone(0.0, 0.25, 0.4, { t -> 600.0 * exp(-t * 12) + 100.0 }, ::square, decay = 0.15)
         }.toPcm(1.2)
+        Sfx.BIG_COIN -> Buffer(0.9).apply {
+            // Münz-Regen: schnelle, steigende Glöckchen
+            listOf(76, 79, 83, 88, 91, 95, 100).forEachIndexed { i, m ->
+                tone(i * 0.06, 0.25, 0.25, { noteHz(m) }, { square(it, 0.5) }, decay = 0.2)
+                tone(i * 0.06, 0.4, 0.12, { noteHz(m + 12) }, ::triangle, decay = 0.35)
+            }
+        }.toPcm()
         else -> null
     }
 

@@ -386,7 +386,7 @@ class GameWorldTest {
         w.setDistanceForTest(6 * GameWorld.LEVEL_DISTANCE)
         w.placeObstacleForTest(Obstacle.gate(PLAYER_X + 0.2f, GameWorld.Kind.SHAFT_DOWN))
         while (w.mode == GameWorld.Mode.RUN) w.update(dt)
-        val allowed = setOf(GameWorld.Kind.BLOCK, GameWorld.Kind.BAR, GameWorld.Kind.HANGING, GameWorld.Kind.PLATFORM)
+        val allowed = setOf(GameWorld.Kind.BLOCK, GameWorld.Kind.BAR, GameWorld.Kind.HANGING, GameWorld.Kind.PLATFORM, GameWorld.Kind.PIT)
         repeat(60 * 5) {
             if (w.mode != GameWorld.Mode.SHAFT_DOWN || w.phase != Phase.PLAYING) return@repeat
             w.update(dt)
@@ -883,5 +883,153 @@ class GameWorldTest {
         w.abort()
         assertEquals(Phase.MENU, w.phase)
         assertTrue(Event.ABORTED !in w.events)
+    }
+
+    // ---------- Abgrund ----------
+
+    @Test fun walkingIntoPitCostsALife() {
+        val w = playing()
+        w.placeObstacleForTest(Obstacle.pit(PLAYER_X + 0.2f, 0.25f))
+        var died = false
+        repeat(90) { if (w.update(dt)) died = true }
+        assertTrue(died)
+        assertEquals(Phase.CRASHED, w.phase)
+    }
+
+    @Test fun jumpingOverPitSurvives() {
+        val w = playing()
+        w.placeObstacleForTest(Obstacle.pit(PLAYER_X + 0.3f, 0.25f))
+        repeat(8) { w.update(dt) }
+        w.pressJump()
+        repeat(120) { assertFalse(w.update(dt)) }
+    }
+
+    @Test fun narrowPitEdgeDoesNotSwallowPlayer() {
+        // Spieler muss ganz über dem Abgrund sein, um zu fallen – an der Kante steht man noch
+        val w = playing()
+        w.placeObstacleForTest(Obstacle.pit(PLAYER_X + 0.2f, 0.04f))
+        repeat(90) { assertFalse(w.update(dt)) }
+    }
+
+    @Test fun flyingOverPitIsSafe() {
+        val w = playing()
+        w.giveGoodieForTest(GameWorld.Goodie.FLY)
+        w.activateGoodie()
+        w.setFlightTarget(1.0f) // Finger ganz unten
+        w.placeObstacleForTest(Obstacle.pit(PLAYER_X + 0.2f, 0.6f))
+        repeat(90) { assertFalse(w.update(dt)) }
+    }
+
+    @Test fun shieldBouncesPlayerOutOfPit() {
+        val w = playing()
+        w.giveGoodieForTest(GameWorld.Goodie.SHIELD)
+        w.activateGoodie()
+        w.placeObstacleForTest(Obstacle.pit(PLAYER_X + 0.2f, 0.6f))
+        repeat(120) { assertFalse(w.update(dt)) }
+        assertEquals(START_LIVES, w.lives)
+    }
+
+    // ---------- 10er-Münzen ----------
+
+    @Test fun bigCoinCountsTenAndCrossesMilestones() {
+        val w = playing()
+        w.feedCoins(7)
+        val livesBefore = w.lives
+        w.coinList += GameWorld.Coin(PLAYER_X + PLAYER_SIZE / 2, w.playerY + PLAYER_SIZE / 2, value = GameWorld.BIG_COIN_VALUE)
+        w.update(dt)
+        assertEquals(17, w.coins)
+        assertEquals("7 -> 17 überschreitet die 10er-Grenze", livesBefore + 1, w.lives)
+        assertTrue(Event.BIG_COIN in w.events)
+        w.coinList += GameWorld.Coin(PLAYER_X + PLAYER_SIZE / 2, w.playerY + PLAYER_SIZE / 2, value = GameWorld.BIG_COIN_VALUE)
+        w.update(dt)
+        assertEquals(27, w.coins)
+        assertNotNull("20er-Grenze überschritten -> Goodie", w.goodieReady)
+    }
+
+    /** Höchste erreichbare Mitte der Figur bei Doppelsprung mit Zeitpunkt [second] (Frames nach dem ersten). */
+    private fun peakCenter(second: Int?): Float {
+        val w = playing()
+        w.placeObstacleForTest(Obstacle.block(1000f, 0.1f, 0.1f))
+        w.pressJump()
+        var best = 1f
+        repeat(80) { f ->
+            if (f == second) { w.pressJump() }
+            w.update(dt)
+            best = minOf(best, w.playerY + PLAYER_SIZE / 2)
+        }
+        return best
+    }
+
+    @Test fun bigCoinNeedsAPerfectDoubleJump() {
+        val reach = PLAYER_SIZE * 0.5f + GameWorld.BIG_COIN_RADIUS
+        val single = peakCenter(null)
+        assertTrue("einfacher Sprung erreicht sie nicht", single - GameWorld.BIG_COIN_Y > reach)
+        val doubles = (0..40).map { peakCenter(it) }
+        assertTrue("bester Doppelsprung erreicht sie", doubles.min() - GameWorld.BIG_COIN_Y < reach)
+        val ok = doubles.count { it - GameWorld.BIG_COIN_Y < reach }
+        assertTrue("nur ein enges Zeitfenster ($ok von 41 Zeitpunkten)", ok in 1..20)
+    }
+
+    // ---------- Höhle ----------
+
+    @Test fun caveOnlyAppearsWhileFlying() {
+        val normal = GameWorld(Random(2)).apply { setViewport(2000f, 1000f); effects = false; start() }
+        repeat(60 * 60) {
+            normal.obstacles.removeAll { it.kind != GameWorld.Kind.CAVE && !it.isTrigger }
+            if (normal.phase != Phase.PLAYING) normal.start()
+            normal.update(dt)
+            assertTrue(normal.obstacles.none { it.kind == GameWorld.Kind.CAVE })
+        }
+        val flying = playing()
+        flying.giveGoodieForTest(GameWorld.Goodie.FLY)
+        flying.activateGoodie()
+        var seen = false
+        repeat(60 * 3) { flying.update(dt); if (flying.obstacles.any { it.kind == GameWorld.Kind.CAVE }) seen = true }
+        assertTrue(seen)
+    }
+
+    @Test fun caveCannotBeReachedByJumping() {
+        // höchster Punkt eines Doppelsprungs (Oberkante der Figur) bleibt unter dem Höhlenboden
+        val top = (0..40).minOf { peakCenter(it) } - PLAYER_SIZE / 2
+        assertTrue("Oberkante $top", top > GameWorld.CAVE_FLOOR_BOTTOM + 0.02f)
+    }
+
+    @Test fun flyingIntoCaveCollectsManyCoins() {
+        val w = playing()
+        w.giveGoodieForTest(GameWorld.Goodie.FLY)
+        w.activateGoodie()
+        repeat(200) {
+            val cave = w.obstacles.firstOrNull { it.kind == GameWorld.Kind.CAVE }
+            // Steuerung: nach oben in den Gang fliegen, sobald die Höhle naht
+            w.setFlightTarget(if (cave != null && cave.x < PLAYER_X + 1.2f) (GameWorld.CAVE_ROOF + GameWorld.CAVE_FLOOR_TOP) / 2 else 0.5f)
+            w.obstacles.removeAll { it.kind != GameWorld.Kind.CAVE }
+            assertFalse(w.update(dt))
+        }
+        repeat(150) { w.obstacles.removeAll { it.kind != GameWorld.Kind.CAVE }; assertFalse(w.update(dt)) }
+        assertTrue("Münzen: ${w.coins}", w.coins >= 12 + GameWorld.BIG_COIN_VALUE)
+    }
+
+    @Test fun caveRoofStopsTheFlightInsteadOfKilling() {
+        val w = playing()
+        w.giveGoodieForTest(GameWorld.Goodie.FLY)
+        w.activateGoodie()
+        w.setFlightTarget(0.15f)
+        w.placeObstacleForTest(Obstacle.caveFloor(PLAYER_X + 1.2f, 1.2f))
+        repeat(75) { assertFalse(w.update(dt)) } // hochfliegen, Höhle kommt heran
+        w.setFlightTarget(0f) // Finger ganz oben: gegen die Felsdecke
+        repeat(60) { assertFalse(w.update(dt)) }
+        assertEquals(GameWorld.CAVE_ROOF, w.playerY, 1e-4f)
+    }
+
+    @Test fun flightEndingInsideCaveLandsOnCaveFloor() {
+        val w = playing()
+        w.giveGoodieForTest(GameWorld.Goodie.FLY)
+        w.activateGoodie()
+        w.setFlightTarget(0.16f)
+        w.placeObstacleForTest(Obstacle.caveFloor(PLAYER_X + 1.2f, 30f))
+        repeat((60 * 10.5f).toInt()) { assertFalse(w.update(dt)) }
+        assertNull(w.activeGoodie)
+        repeat(60) { assertFalse(w.update(dt)) }
+        assertEquals("steht auf dem Höhlenboden", GameWorld.CAVE_FLOOR_TOP, w.playerY + w.playerSize, 1e-4f)
     }
 }

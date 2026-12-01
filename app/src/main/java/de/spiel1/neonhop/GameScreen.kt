@@ -33,6 +33,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,6 +60,8 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import kotlin.math.max
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -247,6 +250,7 @@ fun GameScreen(
                         Event.GOODIE_READY -> save()
                         // jede Münze landet auch auf dem Konto
                         Event.COIN -> updateProfile(profile.earn(if (Extra.DOUBLE_COINS in world.runExtras) 2 else 1))
+                        Event.BIG_COIN -> updateProfile(profile.earn(GameWorld.BIG_COIN_VALUE * if (Extra.DOUBLE_COINS in world.runExtras) 2 else 1))
                         // neues Spiel: jedes Extra verbraucht eines seiner Spiele
                         Event.NEW_GAME -> updateProfile(profile.consumeGame())
                         Event.CHECKPOINT, Event.EXTRA_LIFE -> save()
@@ -344,6 +348,7 @@ private fun sfxFor(e: Event): Synth.Sfx? = when (e) {
     Event.JUMP -> Synth.Sfx.JUMP
     Event.DOUBLE_JUMP -> Synth.Sfx.DOUBLE_JUMP
     Event.COIN -> Synth.Sfx.COIN
+    Event.BIG_COIN -> Synth.Sfx.BIG_COIN
     Event.CRASH -> Synth.Sfx.CRASH
     Event.GAME_OVER -> Synth.Sfx.GAME_OVER
     Event.CHECKPOINT -> Synth.Sfx.CHECKPOINT
@@ -603,7 +608,7 @@ private fun Overlay(
 /** Pause-Taste oben rechts im Spiel. */
 @Composable
 private fun PauseButton(onClick: () -> Unit) {
-    Canvas(Modifier.size(40.dp).consumingTap(onClick)) {
+    Canvas(Modifier.size(40.dp).semantics { contentDescription = "Pause" }.consumingTap(onClick)) {
         val r = size.minDimension / 2
         drawCircle(Color.White.copy(alpha = 0.12f), r)
         drawCircle(Color.White.copy(alpha = 0.7f), r - 1.5f, style = Stroke(3f))
@@ -829,6 +834,28 @@ private enum class ShopTab(val title: String) { SKINS("Skins"), TRAILS("Schweife
 @Composable
 private fun ShopScreen(initialTab: Int, profile: Profile, onChange: (Profile?) -> Unit, onClose: () -> Unit) {
     var tab by remember { mutableStateOf(ShopTab.entries[initialTab.coerceIn(0, ShopTab.entries.size - 1)]) }
+    ShopContent(tab, { tab = it }, profile, onChange, onClose)
+}
+
+/** Nur für Tests: zeigt den Shop und wechselt nach [switchAfterMs] in die Abteilung [switchTo] (wie ein Klick). */
+@Composable
+internal fun ShopTabSwitchForTest(profile: Profile, switchTo: Int, switchAfterMs: Long) {
+    var tab by remember { mutableStateOf(ShopTab.SKINS) }
+    LaunchedEffect(Unit) {
+        // über die Bildwechsel zählen (delay() läuft in Screenshot-Tests nicht)
+        var start = 0L
+        while (true) {
+            val now = withFrameNanos { it }
+            if (start == 0L) start = now
+            if ((now - start) / 1_000_000 >= switchAfterMs) break
+        }
+        tab = ShopTab.entries[switchTo]
+    }
+    ShopContent(tab, { tab = it }, profile, {}, {})
+}
+
+@Composable
+private fun ShopContent(tab: ShopTab, onTab: (ShopTab) -> Unit, profile: Profile, onChange: (Profile?) -> Unit, onClose: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
@@ -863,7 +890,7 @@ private fun ShopScreen(initialTab: Int, profile: Profile, onChange: (Profile?) -
                     for (tb in ShopTab.entries) {
                         val sel = tb == tab
                         OutlinedButton(
-                            onClick = { tab = tb },
+                            onClick = { onTab(tb) },
                             border = BorderStroke(if (sel) 2.dp else 1.dp, if (sel) Cyan else Color.White.copy(alpha = 0.4f)),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 containerColor = if (sel) Cyan.copy(alpha = 0.18f) else Color.Transparent,
@@ -888,8 +915,11 @@ private fun ShopScreen(initialTab: Int, profile: Profile, onChange: (Profile?) -
                 Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                when (tab) {
-                    ShopTab.SKINS -> for (sk in Skin.entries) {
+                // Eindeutige Schlüssel je Abteilung und Artikel: Beim Wechsel der Abteilung baut Compose die Karten
+                // neu auf, statt Zustände fremder Karten wiederzuverwenden (das führte beim Klick auf "Extras"
+                // zu einem Absturz, weil die Extras-Karten anders aufgebaut sind).
+                key(tab) { when (tab) {
+                    ShopTab.SKINS -> for (sk in Skin.entries) key(sk) {
                         val owned = sk in profile.ownedSkins
                         ShopCard(
                             title = sk.title,
@@ -904,7 +934,7 @@ private fun ShopScreen(initialTab: Int, profile: Profile, onChange: (Profile?) -
                             onAction = { onChange(if (owned) profile.equipSkin(sk) else profile.buySkin(sk)) },
                         ) { t -> val sz = size.minDimension * 0.55f; drawSkin(sk, Offset((size.width - sz) / 2, (size.height - sz) / 2 + sz * 0.1f), sz, t) }
                     }
-                    ShopTab.TRAILS -> for (tr in Trail.entries) {
+                    ShopTab.TRAILS -> for (tr in Trail.entries) key(tr) {
                         val owned = tr in profile.ownedTrails
                         ShopCard(
                             title = tr.title,
@@ -929,7 +959,7 @@ private fun ShopScreen(initialTab: Int, profile: Profile, onChange: (Profile?) -
                             drawSkin(profile.skin, head - Offset(sz / 2, sz / 2), sz, t)
                         }
                     }
-                    ShopTab.EXTRAS -> for (ex in Extra.entries) {
+                    ShopTab.EXTRAS -> for (ex in Extra.entries) key(ex) {
                         val left = profile.gamesLeft(ex)
                         ShopCard(
                             title = ex.title,
@@ -941,7 +971,7 @@ private fun ShopScreen(initialTab: Int, profile: Profile, onChange: (Profile?) -
                             onAction = { onChange(profile.buyExtra(ex)) },
                         ) { _ -> drawExtraIcon(ex, Offset(size.width / 2, size.height / 2), size.minDimension * 0.32f) }
                     }
-                }
+                } }
             }
         }
     }
@@ -1018,7 +1048,7 @@ private fun ShopCard(
 
 @Composable
 private fun CloseButton(onClick: () -> Unit, modifier: Modifier) {
-    Canvas(modifier.size(44.dp).consumingTap(onClick).padding(10.dp)) {
+    Canvas(modifier.size(44.dp).semantics { contentDescription = "Schließen" }.consumingTap(onClick).padding(10.dp)) {
         drawLine(Color.White, Offset.Zero, Offset(size.width, size.height), strokeWidth = 4.dp.toPx())
         drawLine(Color.White, Offset(size.width, 0f), Offset(0f, size.height), strokeWidth = 4.dp.toPx())
     }
@@ -1282,6 +1312,72 @@ private fun DrawScope.drawWorldObjects(world: GameWorld, theme: WorldTheme, u: F
     if (shaftBlend > 0f) drawRect(theme.ground.copy(alpha = shaftBlend), Offset(left, groundTop), Size(right - left, 0.8f * u))
     glowLine(if (shaftBlend > 0.5f) theme.shaft else theme.accent, Offset(left, groundTop), Offset(right, groundTop))
 
+    // Abgründe: schwarzes Loch im Boden mit leuchtenden Kanten (überdeckt die Bodenlinie)
+    for (o in world.obstacles) {
+        if (o.kind != Kind.PIT) continue
+        val x0 = o.x * u
+        val w = o.width * u
+        drawRect(
+            Brush.verticalGradient(listOf(Color(0xFF05000C), Color.Black), startY = groundTop, endY = groundTop + 0.5f * u),
+            Offset(x0, groundTop - 3f), Size(w, 0.5f * u + 3f),
+        )
+        // Warn-Glühen an beiden Kanten, nach unten auslaufend
+        for (ex in listOf(x0, x0 + w)) {
+            drawLine(
+                Brush.verticalGradient(listOf(BossRed, Color.Transparent), startY = groundTop, endY = groundTop + 0.12f * u),
+                Offset(ex, groundTop), Offset(ex, groundTop + 0.12f * u), strokeWidth = 5f,
+            )
+        }
+        // kleine Funken, die in die Tiefe fallen
+        for (k in 0 until 4) {
+            val f = (t * 0.8f + k / 4f) % 1f
+            drawCircle(BossRed.copy(alpha = 0.6f * (1f - f)), 3f, Offset(x0 + w * (0.2f + 0.2f * k), groundTop + f * 0.2f * u))
+        }
+    }
+
+    // Versteckte Höhle: dunkler Gang an der Decke über einer Felsplatte
+    for (o in world.obstacles) {
+        if (o.kind != Kind.CAVE) continue
+        val x0 = o.x * u
+        val w = o.width * u
+        val floorTop = o.top * u
+        val roof = GameWorld.CAVE_ROOF * u
+        // Felsdecke über dem Gang
+        drawRect(Color(0xFF3A2A50), Offset(x0, -0.5f * u), Size(w, roof + 0.5f * u))
+        drawLine(Color(0xFFB45CFF), Offset(x0, roof), Offset(x0 + w, roof), strokeWidth = 3f)
+        // Gang (Innenraum)
+        drawRect(
+            Brush.verticalGradient(listOf(Color(0xFF1A0F2A), Color(0xFF0B0614)), startY = roof, endY = floorTop),
+            Offset(x0, roof), Size(w, floorTop - roof),
+        )
+        // Tropfsteine an der Decke
+        val spikes = Path()
+        var sx = x0
+        var i = 0
+        while (sx < x0 + w) {
+            val len = (0.012f + 0.008f * ((i * 7) % 3)) * u
+            spikes.moveTo(sx, roof); spikes.lineTo(sx + 0.015f * u, roof + len); spikes.lineTo(sx + 0.03f * u, roof); spikes.close()
+            sx += 0.04f * u; i++
+        }
+        drawPath(spikes, Color(0xFF3A2A50))
+        // leuchtende Kristalle an den Wänden
+        for (k in 0 until 6) {
+            val cx = x0 + w * (0.1f + 0.16f * k)
+            val glow = 0.5f + 0.5f * sin(t * 3f + k)
+            drawCircle(Teal.copy(alpha = 0.15f * glow), 0.03f * u, Offset(cx, floorTop - 0.012f * u))
+            val crystal = Path().apply {
+                moveTo(cx - 0.008f * u, floorTop); lineTo(cx, floorTop - 0.03f * u); lineTo(cx + 0.008f * u, floorTop); close()
+            }
+            drawPath(crystal, Teal.copy(alpha = 0.6f + 0.4f * glow))
+        }
+        // Felsplatte (Höhlenboden) – tödlich
+        drawRoundRect(Color(0xFF3A2A50), Offset(x0, floorTop), Size(w, o.height * u), CornerRadius(10f))
+        drawRoundRect(Color(0xFFB45CFF), Offset(x0, floorTop), Size(w, o.height * u), CornerRadius(10f), style = Stroke(3f))
+        // Eingang links glitzert
+        val sp = (t * 1.5f) % 1f
+        drawCircle(Gold.copy(alpha = 0.7f * (1f - sp)), (0.02f + 0.05f * sp) * u, Offset(x0, (roof + floorTop) / 2))
+    }
+
     // Speicherpunkt-Tore (während eines Kameraschwenks ausgeblendet, damit sie nicht springen)
     val gateAlpha = (1f - abs(world.cameraOffset) / 0.5f).coerceIn(0f, 1f)
     if (gateAlpha > 0f) {
@@ -1292,7 +1388,22 @@ private fun DrawScope.drawWorldObjects(world: GameWorld, theme: WorldTheme, u: F
     // Münzen (drehen sich)
     for (g in world.coinList) {
         val c = Offset(g.x * u, (g.y + 0.008f * sin(t * 5f + g.x * 10f)) * u)
-        val r = GameWorld.COIN_RADIUS * u
+        val r = g.radius * u
+        if (g.value > 1) {
+            // 10er-Münze: größer, violett-goldener Strahlenkranz, dreht sich nicht (damit man die Zahl sieht)
+            val pulse = 0.5f + 0.5f * sin(t * 6f)
+            for (k in 0 until 8) {
+                val a = k * PI.toFloat() / 4f + t
+                drawLine(Violet.copy(alpha = 0.6f), c + Offset(cos(a), sin(a)) * (r * 1.2f), c + Offset(cos(a), sin(a)) * (r * (1.8f + 0.4f * pulse)), strokeWidth = 4f)
+            }
+            drawCircle(Violet.copy(alpha = 0.3f), r * 2.4f, c)
+            drawCircle(Gold, r, c)
+            drawCircle(Violet, r, c, style = Stroke(r * 0.18f))
+            // "10" als zwei kleine Formen (Strich + Kreis), damit keine Schrift nötig ist
+            drawLine(Color(0xFF6A3A00), c + Offset(-r * 0.4f, -r * 0.45f), c + Offset(-r * 0.4f, r * 0.45f), strokeWidth = r * 0.2f)
+            drawOval(Color(0xFF6A3A00), Offset(c.x - r * 0.12f, c.y - r * 0.45f), Size(r * 0.55f, r * 0.9f), style = Stroke(r * 0.18f))
+            continue
+        }
         val squash = 0.25f + 0.75f * abs(cos(t * 4f + g.x * 7f))
         drawCircle(Gold.copy(alpha = 0.22f), r * 2.2f, c)
         drawOval(Gold, Offset(c.x - r * squash, c.y - r), Size(2 * r * squash, 2 * r))
@@ -1310,6 +1421,7 @@ private fun DrawScope.drawWorldObjects(world: GameWorld, theme: WorldTheme, u: F
             Kind.SHAFT_DOWN -> drawGate(tl, sz, t, o.used, Teal, arrowsUp = false, arrowsDown = true)
             Kind.SHOT -> drawOrb(tl, sz, BossRed, t, trail = true)
             Kind.ORB -> drawOrb(tl, sz, Green, t, trail = false)
+            Kind.PIT, Kind.CAVE -> Unit // schon oben gezeichnet
             Kind.PLATFORM -> {
                 drawRoundRect(Blue.copy(alpha = 0.18f), tl - Offset(6f, 6f), Size(sz.width + 12f, sz.height + 12f), CornerRadius(10f))
                 drawRoundRect(Blue.copy(alpha = 0.35f), tl, sz, CornerRadius(6f))

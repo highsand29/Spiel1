@@ -17,6 +17,9 @@ Sammle Münzen (je +25 Punkte). Der Rekord wird lokal gespeichert.
 
 | Gelb (⇅) | Schwerkraft-Portal | danach läuft man kopfüber an der Decke, das nächste Portal dreht zurück |
 | Türkis (↑ / ↓) | Schacht-Tor | ca. 5 Sekunden senkrecht: die Wand hoch bzw. runter, Tippen stößt von der Wand ab |
+| Schwarzes Loch im Boden | Abgrund | drüberspringen (wer hineinfällt, verliert ein Leben) |
+| Violett-goldene Münze „10“ | 10er-Münze | zählt 10 Münzen; hängt hoch – nur mit perfektem Doppelsprung erreichbar |
+| Dunkler Gang an der Decke | Versteckte Höhle | erscheint nur beim **Fliegen**: hineinfliegen und viele Münzen einsammeln |
 | Rot (Kugel) | Geschoss des Endbosses | ausweichen |
 | Grün (Kugel) | Energiekugel des Endbosses | anspringen, dann fliegt sie zurück und trifft den Boss |
 
@@ -137,6 +140,13 @@ auch bei Höchsttempo und kleinstem Abstand schaffbar ist. Das gilt auch im Scha
 | `app/src/main/java/de/spiel1/neonhop/MainActivity.kt` | Einstiegspunkt, Vollbild |
 | `app/src/test/.../GameWorldTest.kt` | Unit-Tests der Spiellogik |
 | `app/src/test/.../ScreenshotTest.kt` | Rendert Spielszenen als Bilder (Paparazzi) |
+
+## Tests
+
+- `./gradlew testDebugUnitTest` – Spiellogik, Fairness-Suche, Shop/Highscores, Screenshots (Paparazzi)
+  und Klick-Tests mit echtem Android-Code (Robolectric, `app/src/test/.../device/`).
+- Robolectric wird über den Google-Spiegel von Maven Central geladen (siehe `settings.gradle.kts`),
+  weil repo1.maven.org dessen große Dateien pro IP drosselt.
 
 ## Bauen
 

@@ -240,6 +240,22 @@ class ScreenshotTest {
         settle(w, 200)
     }
 
+    @Test fun pitAndBigCoin() = shoot { w ->
+        w.start(); w.effects = false
+        w.placeObstacleForTest(GameWorld.Obstacle.pit(GameWorld.PLAYER_X + 0.5f, 0.38f))
+        w.coinList += GameWorld.Coin(GameWorld.PLAYER_X + 0.69f, GameWorld.BIG_COIN_Y, value = GameWorld.BIG_COIN_VALUE)
+        w.obstacles += GameWorld.Obstacle.pit(GameWorld.PLAYER_X + 1.4f, 0.22f)
+        settle(w, 2)
+    }
+
+    @Test fun caveWhileFlying() = shoot { w ->
+        w.start(2); w.effects = false
+        w.giveGoodieForTest(GameWorld.Goodie.FLY)
+        w.activateGoodie()
+        w.setFlightTarget(0.1f)
+        settle(w, 50)
+    }
+
     @Test fun crashed() = shoot { w ->
         w.start()
         crash(w)
