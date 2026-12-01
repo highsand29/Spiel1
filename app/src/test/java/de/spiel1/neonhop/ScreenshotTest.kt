@@ -118,7 +118,7 @@ class ScreenshotTest {
         w.startBossForTest()
         settle(w, 100)
         w.obstacles.removeAll { it.kind == GameWorld.Kind.SHOT || it.kind == GameWorld.Kind.ORB }
-        w.placeBossAttacksForTest(GameWorld.BossAttack.LOW_HIGH, GameWorld.BossAttack.ORB, 4)
+        w.placeBossShotsForTest(GameWorld.BossShot.GATE, GameWorld.BossShot.ORB, 2, w.world)
         settle(w, 20)
     }
 
@@ -143,7 +143,7 @@ class ScreenshotTest {
         w.startBossForTest()
         settle(w, 100)
         w.obstacles.removeAll { it.kind == GameWorld.Kind.SHOT || it.kind == GameWorld.Kind.ORB }
-        w.placeBossAttacksForTest(GameWorld.BossAttack.LOW_HIGH, GameWorld.BossAttack.ORB, 4)
+        w.placeBossShotsForTest(GameWorld.BossShot.GATE, GameWorld.BossShot.ORB, 2, w.world)
         settle(w, 20)
     }
 
@@ -157,6 +157,30 @@ class ScreenshotTest {
     @Test fun boss6Blocks() = worldBoss(5)
     @Test fun boss7Storm() = worldBoss(6)
     @Test fun boss8Arena() = worldBoss(7)
+    /** Neue Schussarten mit angeschlagenem Boss (Risse, Rauch), Lade-Ring und Mündungsblitz. */
+    private fun shotScene(world: Int, a: GameWorld.BossShot, b: GameWorld.BossShot, frames: Int) = shoot { w ->
+        w.start(world); w.effects = false
+        w.startBossForTest()
+        settle(w, 100)
+        w.placeBossShotsForTest(a, b, 2, world)
+        settle(w, frames)
+        w.boss!!.attackTimer = 0.15f // kurz vor dem nächsten Schuss: Lade-Ring sichtbar
+        w.boss!!.muzzle = 0.6f
+    }
+
+    @Test fun shotsBounceWave() = shotScene(7, GameWorld.BossShot.BOUNCE, GameWorld.BossShot.WAVE, 12)
+    @Test fun shotsFastGate() = shotScene(6, GameWorld.BossShot.FAST, GameWorld.BossShot.GATE, 10)
+
+    @Test fun bossExploding() = shoot { w ->
+        w.start(3); w.effects = false
+        w.startBossForTest()
+        settle(w, 110) // hereinfliegen lassen
+        w.obstacles.clear()
+        w.boss!!.hp = 1
+        w.reflected += GameWorld.Reflected(w.bossX - 0.1f, w.bossY)
+        settle(w, 24)
+    }
+
     @Test fun boss2Jungle() = worldBoss(1)
     @Test fun boss3Ice() = worldBoss(2)
     @Test fun boss4Moon() = worldBoss(3)

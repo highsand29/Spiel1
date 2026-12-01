@@ -425,7 +425,7 @@ class GameWorldTest {
 
     @Test fun jumpingIntoGreenOrbHitsTheBoss() {
         val w = playing()
-        w.placeBossAttacksForTest(GameWorld.BossAttack.ORB, null, GameWorld.BOSS_HP)
+        w.placeBossShotsForTest(GameWorld.BossShot.ORB, null, GameWorld.BOSS_HP, 0)
         val boss = w.boss!!
         // springen, sobald die Kugel nah genug ist
         var jumped = false
@@ -1031,5 +1031,59 @@ class GameWorldTest {
         assertNull(w.activeGoodie)
         repeat(60) { assertFalse(w.update(dt)) }
         assertEquals("steht auf dem Höhlenboden", GameWorld.CAVE_FLOOR_TOP, w.playerY + w.playerSize, 1e-4f)
+    }
+
+    // ---------- Boss: Takt und Schwierigkeit ----------
+
+    /** Zeitpunkte (Sekunden) aller Schüsse in einem Kampf, ohne dass der Spieler getroffen wird. */
+    private fun shotTimes(world: Int, seconds: Int): List<Float> {
+        val w = GameWorld(Random(world + 1)).apply { setViewport(2000f, 1000f); effects = false }
+        w.start(world)
+        w.startBossForTest()
+        val times = mutableListOf<Float>()
+        var t = 0f
+        repeat(60 * seconds) {
+            w.obstacles.removeAll { it.kind == GameWorld.Kind.SHOT || it.kind == GameWorld.Kind.ORB }
+            w.update(dt); t += dt
+            if (Event.BOSS_SHOT in w.events) times += t
+            w.events.clear()
+        }
+        return times
+    }
+
+    @Test fun bossShootsExactlyOncePerSecond() {
+        for (world in listOf(0, 4, 7)) {
+            val times = shotTimes(world, 12)
+            assertTrue("Welt $world: ${times.size} Schüsse", times.size >= 8)
+            times.zipWithNext { a, b -> assertEquals("Abstand Welt $world", 1.0f, b - a, 1.5f * dt) }
+        }
+    }
+
+    @Test fun eachShotIsASingleObjectExceptTheGate() {
+        val w = playing()
+        for (shot in GameWorld.BossShot.entries) {
+            w.placeBossShotsForTest(shot, null, 3, 7)
+            assertEquals("$shot", if (shot == GameWorld.BossShot.GATE) 2 else 1, w.obstacles.size)
+        }
+    }
+
+    @Test fun bossesGetHarderWithEveryWorld() {
+        val hps = (0 until GameWorld.WORLD_COUNT).map { GameWorld.bossMaxHp(it) }
+        assertEquals(GameWorld.BOSS_HP, hps.first())
+        assertTrue("mehr Lebenspunkte: $hps", hps.zipWithNext().all { (a, b) -> b >= a } && hps.last() > hps.first())
+        val speeds = (0 until GameWorld.WORLD_COUNT).map { GameWorld.bossShotSpeed(it, GameWorld.Boss(GameWorld.bossMaxHp(it))) }
+        assertTrue("schnellere Schüsse: $speeds", speeds.zipWithNext().all { (a, b) -> b > a })
+        val kinds = (0 until GameWorld.WORLD_COUNT).map { w -> GameWorld.BossShot.entries.count { it.minWorld <= w } }
+        assertTrue("mehr Schussarten: $kinds", kinds.zipWithNext().all { (a, b) -> b >= a } && kinds.last() > kinds.first())
+    }
+
+    @Test fun waveAndBounceShotsMoveUpAndDown() {
+        val w = playing()
+        for (shot in listOf(GameWorld.BossShot.WAVE, GameWorld.BossShot.BOUNCE)) {
+            w.placeBossShotsForTest(shot, null, 3, 7)
+            val ys = mutableListOf<Float>()
+            repeat(60) { w.update(dt); w.obstacles.firstOrNull()?.let { ys += it.curTop } }
+            assertTrue("$shot bewegt sich: ${ys.max() - ys.min()}", ys.max() - ys.min() > 0.1f)
+        }
     }
 }

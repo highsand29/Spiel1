@@ -1,7 +1,6 @@
 package de.spiel1.neonhop
 
-import de.spiel1.neonhop.GameWorld.BossAttack
-import de.spiel1.neonhop.GameWorld.Companion.BOSS_HP
+import de.spiel1.neonhop.GameWorld.BossShot
 import de.spiel1.neonhop.GameWorld.Companion.MAX_LEVEL
 import de.spiel1.neonhop.GameWorld.Companion.PLAYER_X
 import de.spiel1.neonhop.GameWorld.Kind
@@ -98,16 +97,40 @@ class FairnessTest {
         }
     }
 
-    @Test fun everyPairOfBossAttacksIsSurvivable() {
-        for (hp in BOSS_HP downTo 1) {
-            val attacks = BossAttack.entries.filter { it.maxHp >= hp }
-            for (a in attacks) for (b in attacks) for (seed in 1..1) {
+    /** Jede Welt: jede Folge zweier Schüsse (eine Sekunde Abstand) – mit vollem und fast besiegtem Boss. */
+    @Test fun everyPairOfBossShotsIsSurvivableInEveryWorld() {
+        for (world in 0 until GameWorld.WORLD_COUNT) {
+            val maxHp = GameWorld.bossMaxHp(world)
+            val shots = BossShot.entries.filter { it.minWorld <= world }
+            for (hp in listOf(maxHp, 1)) for (a in shots) for (b in shots) {
                 assertTrue(
-                    "Boss (HP $hp): $a gefolgt von $b ist unschaffbar",
-                    solvable(seed) { it.placeBossAttacksForTest(a, b, hp) },
+                    "Welt ${world + 1}, Boss-HP $hp: $a gefolgt von $b ist unschaffbar",
+                    solvable(1) { it.placeBossShotsForTest(a, b, hp, world) },
                 )
             }
         }
+    }
+
+    /**
+     * Das Tor ist wirklich schwierig: mit einem vollen Sprung kommt man nur in einem winzigen Zeitfenster
+     * durch die Lücke (beim Aufsteigen) – der sichere Weg ist ein kurzer Hüpfer.
+     */
+    @Test fun gateShotIsHard() {
+        fun survives(jumpAt: Int, releaseAfter: Int?): Boolean {
+            val t = GameWorld(Random(1)).apply { setViewport(2000f, 1000f); effects = false; start(); placeBossShotsForTest(BossShot.GATE, null, 1, 3) }
+            repeat(120) { f ->
+                if (f == jumpAt) t.pressJump()
+                if (releaseAfter != null && f == jumpAt + releaseAfter) t.releaseJump()
+                if (t.update(1 / 60f)) return false
+            }
+            return true
+        }
+        val fullJump = (0 until 60).count { survives(it, null) }
+        val shortHop = (0 until 60).count { survives(it, 1) }
+        println("Tor: voller Sprung $fullJump/60, kurzer Hüpfer $shortHop/60 Zeitpunkte")
+        assertTrue("voller Sprung höchstens in 3 Bildern ($fullJump)", fullJump <= 3)
+        assertTrue("kurzer Hüpfer klappt ($shortHop)", shortHop >= 2)
+        assertTrue("Hüpfer deutlich leichter", shortHop >= 3 * fullJump)
     }
 
     @Test fun towersReallyNeedTheDoubleJump() {

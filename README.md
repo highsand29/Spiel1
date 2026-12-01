@@ -94,9 +94,25 @@ der Figur. Die Fairness-Prüfung läuft auch mit „Schnelligkeit“ und „Mini
 
 ### Endboss
 
-Nach Level 10 jeder Welt erscheint ihr Endgegner (in Welt 1 der **Wächter**). Er schießt rote Kugeln (springen oder ducken) und ab und zu eine grüne.
-Wer die grüne Kugel anspringt, schleudert sie zurück. Nach **6 Treffern** ist der Boss besiegt, es gibt 2000 Bonuspunkte
-und es geht in die nächste Welt. Je weniger Leben der Boss hat, desto schneller und wilder greift er an.
+Nach Level 10 jeder Welt erscheint ihr Endgegner. Er schießt **genau einmal pro Sekunde**. Jeder dritte Schuss
+(ab Welt 5 jeder vierte) ist eine **grüne Kugel**: anspringen, dann fliegt sie zurück und trifft den Boss.
+
+| Schuss | ab Welt | Was tun? |
+|---|---|---|
+| rote Kugel tief | 1 | drüberspringen |
+| rote Kugel hoch | 1 | unten bleiben |
+| schnelle Kugel (orange, Feuerschweif) | 2 | früher springen |
+| hüpfende Kugel | 3 | springen, wenn sie unten ist |
+| Tor (tief + hoch übereinander) | 4 | mit einem **kurzen Hüpfer** durch die Lücke |
+| Wellen-Kugel | 5 | Timing an der Welle ausrichten |
+
+**Mit jeder Welt werden die Bosse schwerer:** mehr Lebenspunkte (6 → 9), schnellere Schüsse und neue Schussarten.
+Je angeschlagener ein Boss ist, desto schneller schießt er. Die Fairness-Prüfung testet jede Folge zweier Schüsse
+in jeder Welt.
+
+Optik: Bosse atmen, wackeln bei Treffern, bekommen pro Treffer einen Riss und rauchen, wenn sie fast besiegt sind.
+Vor dem Schuss zieht sich ein Lade-Ring zusammen, dann folgt ein Mündungsblitz. Der Sieg endet mit einer Explosion
+mit Druckwellen. Name und Lebensbalken stehen oben in der Mitte.
 
 ### Sound
 

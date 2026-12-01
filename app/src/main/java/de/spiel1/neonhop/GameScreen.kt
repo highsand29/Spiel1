@@ -122,6 +122,7 @@ private data class HudState(
     val checkpointFlash: Boolean,
     val lifeFlash: Boolean,
     val bossHp: Int, // -1 = kein Boss
+    val bossMaxHp: Int,
     val world: Int,
     val goodieReady: GameWorld.Goodie?,
     val goodieActive: GameWorld.Goodie?,
@@ -140,6 +141,7 @@ private fun GameWorld.hudState() = HudState(
     checkpointFlash = checkpointFlash > 0f,
     lifeFlash = lifeFlash > 0f,
     bossHp = boss?.let { if (it.dying >= 0f) 0 else it.hp } ?: -1,
+    bossMaxHp = boss?.maxHp ?: GameWorld.BOSS_HP,
     world = world,
     goodieReady = goodieReady,
     goodieActive = activeGoodie,
@@ -453,7 +455,7 @@ private fun Overlay(
                 }
             }
             if (hud.bossHp >= 0) {
-                BossBar(hud.bossHp, Modifier.align(Alignment.TopCenter).padding(top = 6.dp))
+                BossBar(hud.bossHp, hud.bossMaxHp, WorldTheme.of(hud.world).bossName, Modifier.align(Alignment.TopCenter))
             } else {
                 Row(Modifier.align(Alignment.TopCenter), verticalAlignment = Alignment.CenterVertically) {
                     FlagIcon(18.dp, if (hud.checkpointFlash) Green else Green.copy(alpha = 0.5f))
@@ -1149,17 +1151,26 @@ private fun DrawScope.drawGoodieIcon(g: GameWorld.Goodie, c: Offset, r: Float, c
 
 /** Lebensbalken des Endbosses (statt der Level-Anzeige). */
 @Composable
-private fun BossBar(hp: Int, modifier: Modifier) {
-    Canvas(modifier.size(width = 160.dp, height = 14.dp)) {
-        val r = CornerRadius(size.height / 2)
-        drawRoundRect(BossRed.copy(alpha = 0.2f), cornerRadius = r)
-        drawRoundRect(
-            BossRed, size = Size(size.width * hp / GameWorld.BOSS_HP.toFloat(), size.height), cornerRadius = r,
+private fun BossBar(hp: Int, maxHp: Int, name: String, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        // Name klein über dem Balken ("der Klotz-Golem" -> "KLOTZ-GOLEM")
+        Text(
+            name.substringAfter(' ').uppercase(), color = BossRed, fontSize = 12.sp,
+            fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, letterSpacing = 2.sp,
         )
-        drawRoundRect(BossRed, cornerRadius = r, style = Stroke(2f))
-        for (i in 1 until GameWorld.BOSS_HP) {
-            val x = size.width * i / GameWorld.BOSS_HP
-            drawLine(Background, Offset(x, 0f), Offset(x, size.height), strokeWidth = 2f)
+        Spacer(Modifier.height(2.dp))
+        Canvas(Modifier.size(width = 180.dp, height = 14.dp)) {
+            val r = CornerRadius(size.height / 2)
+            drawRoundRect(BossRed.copy(alpha = 0.2f), cornerRadius = r)
+            drawRoundRect(
+                Brush.horizontalGradient(listOf(Color(0xFFFF7A1A), BossRed)),
+                size = Size(size.width * hp / maxHp.toFloat(), size.height), cornerRadius = r,
+            )
+            drawRoundRect(BossRed, cornerRadius = r, style = Stroke(2f))
+            for (i in 1 until maxHp) {
+                val x = size.width * i / maxHp
+                drawLine(Background, Offset(x, 0f), Offset(x, size.height), strokeWidth = 2f)
+            }
         }
     }
 }
@@ -1419,8 +1430,8 @@ private fun DrawScope.drawWorldObjects(world: GameWorld, theme: WorldTheme, u: F
             Kind.GRAVITY -> drawGate(tl, sz, t, o.used, Gold, arrowsUp = true, arrowsDown = true)
             Kind.SHAFT_UP -> drawGate(tl, sz, t, o.used, Teal, arrowsUp = true, arrowsDown = false)
             Kind.SHAFT_DOWN -> drawGate(tl, sz, t, o.used, Teal, arrowsUp = false, arrowsDown = true)
-            Kind.SHOT -> drawOrb(tl, sz, BossRed, t, trail = true)
-            Kind.ORB -> drawOrb(tl, sz, Green, t, trail = false)
+            Kind.SHOT -> drawShot(o, u, t)
+            Kind.ORB -> drawOrb(Offset(o.x * u, o.curTop * u), sz, Green, t, trail = false)
             Kind.PIT, Kind.CAVE -> Unit // schon oben gezeichnet
             Kind.PLATFORM -> {
                 drawRoundRect(Blue.copy(alpha = 0.18f), tl - Offset(6f, 6f), Size(sz.width + 12f, sz.height + 12f), CornerRadius(10f))
@@ -1539,6 +1550,44 @@ private fun DrawScope.drawGate(tl: Offset, sz: Size, t: Float, used: Boolean, co
 
 
 /** Kugel des Bosses (rot = gefährlich, grün = zum Anspringen). */
+/** Boss-Schuss: rot; schnelle mit langem Feuerschweif, Wellen mit Wellenspur, hüpfende mit Staub und Stauchung. */
+private fun DrawScope.drawShot(o: GameWorld.Obstacle, u: Float, t: Float) {
+    val r = o.width / 2 * u
+    val c = Offset((o.x + o.width / 2) * u, (o.curTop + o.height / 2) * u)
+    when (o.motion) {
+        GameWorld.Motion.WAVE -> {
+            // Spur zeigt, wie sich die Kugel bewegt hat
+            val trail = Path()
+            for (k in 0..12) {
+                val x = o.x + o.width / 2 + k * 0.025f
+                val y = o.top + o.height / 2 - GameWorld.WAVE_AMPLITUDE * (0.5f + 0.5f * sin(x * GameWorld.WAVE_K))
+                if (k == 0) trail.moveTo(x * u, y * u) else trail.lineTo(x * u, y * u)
+            }
+            drawPath(trail, Brush.horizontalGradient(listOf(BossRed, Color.Transparent), startX = c.x, endX = c.x + 0.3f * u), style = Stroke(r * 0.7f))
+        }
+        GameWorld.Motion.BOUNCE -> {
+            // Schatten am Boden, kleiner je höher
+            val h = -o.yOffset / GameWorld.BOUNCE_HEIGHT
+            drawOval(Color.Black.copy(alpha = 0.4f * (1f - h * 0.6f)), Offset(c.x - r * (1.2f - 0.5f * h), GROUND_Y * u - r * 0.2f), Size(r * 2 * (1.2f - 0.5f * h), r * 0.4f))
+        }
+        GameWorld.Motion.NONE -> Unit
+    }
+    if (o.fast) {
+        drawLine(Brush.horizontalGradient(listOf(Color(0xFFFFB04A), Color.Transparent), startX = c.x, endX = c.x + r * 9f), c, c + Offset(r * 9f, 0f), strokeWidth = r * 1.4f)
+        drawCircle(Color(0xFFFF7A1A).copy(alpha = 0.4f), r * 2.1f, c)
+        drawCircle(Color(0xFFFFB04A), r, c)
+        drawCircle(Color.White, r * 0.45f, c)
+        return
+    }
+    if (o.motion == GameWorld.Motion.BOUNCE && o.yOffset > -0.02f) {
+        // beim Aufprall gestaucht
+        drawOval(BossRed.copy(alpha = 0.3f), Offset(c.x - r * 2f, c.y - r * 1.2f), Size(r * 4f, r * 2.4f))
+        drawOval(BossRed, Offset(c.x - r * 1.3f, c.y - r * 0.7f), Size(r * 2.6f, r * 1.4f))
+        return
+    }
+    drawOrb(Offset(o.x * u, o.curTop * u), Size(o.width * u, o.height * u), BossRed, t, trail = o.motion == GameWorld.Motion.NONE)
+}
+
 private fun DrawScope.drawOrb(tl: Offset, sz: Size, color: Color, t: Float, trail: Boolean) {
     val c = tl + Offset(sz.width / 2, sz.height / 2)
     val r = sz.minDimension / 2

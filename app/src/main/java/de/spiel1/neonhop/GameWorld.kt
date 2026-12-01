@@ -90,6 +90,8 @@ class GameWorld(private val random: Random = Random.Default) {
         CAVE(1, 0.1f, onlyWithFlight = true),
     }
 
+    enum class Motion { NONE, WAVE, BOUNCE }
+
     enum class Kind {
         BLOCK,      // vom Boden, tödlich
         BAR,        // schwebender Balken, tödlich
@@ -114,8 +116,16 @@ class GameWorld(private val random: Random = Random.Default) {
         val kind: Kind = Kind.BLOCK,
         var used: Boolean = false,
         val vx: Float = 0f,
+        /** Eigenbewegung in y (Boss-Schüsse): Welle oder Hüpfen, abhängig von x (dadurch vorhersehbar). */
+        val motion: Motion = Motion.NONE,
+        var yOffset: Float = 0f,
+        /** Schneller Schuss (nur für die Darstellung). */
+        val fast: Boolean = false,
     ) {
         val height: Float get() = bottom - top
+        /** Aktuelle Ober-/Unterkante inklusive Eigenbewegung. */
+        val curTop: Float get() = top + yOffset
+        val curBottom: Float get() = bottom + yOffset
         /** Tore und Portale lösen etwas aus, statt zu töten. */
         val isTrigger: Boolean
             get() = kind == Kind.REVERSE || kind == Kind.GRAVITY || kind == Kind.SHAFT_UP || kind == Kind.SHAFT_DOWN
@@ -149,8 +159,10 @@ class GameWorld(private val random: Random = Random.Default) {
     )
 
     /** Endboss. Er schwebt rechts, ohne mitzuscrollen. */
-    class Boss {
-        var hp = BOSS_HP
+    class Boss(val maxHp: Int = BOSS_HP) {
+        var hp = maxHp
+        /** Mündungsblitz direkt nach einem Schuss. */
+        var muzzle = 0f
         /** 0 → 1 während er hereinfliegt. */
         var intro = 0f
         var attackTimer = 1.2f
@@ -166,9 +178,18 @@ class GameWorld(private val random: Random = Random.Default) {
     /** Zurückgeschleuderte grüne Kugel auf dem Weg zum Boss. */
     data class Reflected(var x: Float, var y: Float)
 
-    /** Angriffsmuster des Bosses; [maxHp] = erst ab so wenig Lebenspunkten (wird mit der Zeit wilder). */
-    enum class BossAttack(val maxHp: Int) {
-        ORB(BOSS_HP), LOW(BOSS_HP), HIGH(BOSS_HP), LOW_LOW(BOSS_HP), LOW_HIGH(4), HIGH_LOW(4), TRIPLE_LOW(2),
+    /**
+     * Schussarten des Bosses. Genau ein Schuss pro Sekunde. [minWorld] = ab welcher Welt (0-basiert) er vorkommt:
+     * je weiter man kommt, desto mehr und schwierigere Arten.
+     */
+    enum class BossShot(val minWorld: Int) {
+        ORB(0),     // grün: anspringen -> Treffer
+        LOW(0),     // tief: drüberspringen
+        HIGH(0),    // hoch: unten bleiben
+        FAST(1),    // tief und viel schneller
+        BOUNCE(2),  // hüpft über den Boden: im richtigen Moment springen
+        GATE(3),    // tief + hoch übereinander: mit kleinem Hüpfer durch die Lücke
+        WAVE(4),    // schwingt auf und ab
     }
 
     var phase = Phase.MENU
@@ -600,6 +621,7 @@ class GameWorld(private val random: Random = Random.Default) {
 
         // Welt bewegen
         for (o in obstacles) o.x -= dx + o.vx * dt
+        updateShotMotion()
         coinList.forEach { it.x -= dx }
         nextSpawnX -= dx
         obstacles.removeAll { it.x + it.width < -0.3f }
@@ -622,7 +644,7 @@ class GameWorld(private val random: Random = Random.Default) {
         val pb = playerY + playerSize - pad
         var deflect: Obstacle? = null
         for (o in obstacles) {
-            if (pr > o.x && pl < o.x + o.width && pb > o.top && pt < o.bottom) {
+            if (pr > o.x && pl < o.x + o.width && pb > o.curTop && pt < o.curBottom) {
                 when (o.kind) {
                     Kind.REVERSE -> if (!o.used) { reverseDirection(o); return false }
                     Kind.GRAVITY -> if (!o.used) { flipGravity(o); return false }
@@ -818,7 +840,7 @@ class GameWorld(private val random: Random = Random.Default) {
         cameraOffset = 0f
         gravityFlipped = false
         clearAhead()
-        boss = Boss()
+        boss = Boss(bossMaxHp(world))
         reflected.clear()
         emit(Event.BOSS_APPEAR)
     }
@@ -826,12 +848,13 @@ class GameWorld(private val random: Random = Random.Default) {
     private fun updateBoss(dt: Float) {
         val b = boss ?: return
         b.flash = max(0f, b.flash - dt * 3f)
+        b.muzzle = max(0f, b.muzzle - dt * 4f)
         if (b.dying >= 0f) {
             b.dying += dt
-            if (random.nextFloat() < 0.5f) {
+            if (random.nextFloat() < 0.6f) {
                 burst(
-                    bossX + (random.nextFloat() - 0.5f) * 0.3f, bossY + (random.nextFloat() - 0.5f) * 0.3f,
-                    8, hue = random.nextInt(0, 360), power = 1.5f,
+                    bossX + (random.nextFloat() - 0.5f) * 0.35f, bossY + (random.nextFloat() - 0.5f) * 0.35f,
+                    10, hue = random.nextInt(0, 360), power = 1.8f,
                 )
             }
             if (b.dying > 2.0f) {
@@ -875,39 +898,54 @@ class GameWorld(private val random: Random = Random.Default) {
         if (b.intro < 1f) return
         b.attackTimer -= dt
         if (b.attackTimer <= 0f) {
-            bossAttack(b, bossX - 0.12f)
-            b.attackTimer = bossAttackInterval(b.hp)
+            bossShoot(b)
+            b.attackTimer = BOSS_SHOT_INTERVAL
         }
     }
 
-    /** Jeder dritte Angriff ist eine grüne Kugel, mit der man den Boss treffen kann. */
-    private fun bossAttack(b: Boss, x: Float) {
+    /** Ein Schuss pro Sekunde; jeder [orbEvery]-te ist die grüne Kugel, mit der man den Boss treffen kann. */
+    private fun bossShoot(b: Boss) {
         b.attackCount++
-        val kind = if (b.attackCount % 3 == 0) BossAttack.ORB else {
-            val options = BossAttack.entries.filter { it != BossAttack.ORB && it.maxHp >= b.hp }
-            options[random.nextInt(options.size)]
+        val shot = if (b.attackCount % orbEvery(world) == 0) BossShot.ORB else {
+            val options = BossShot.entries.filter { it != BossShot.ORB && it.minWorld <= world }
+            // neuere (schwierigere) Arten etwas häufiger, sobald der Boss angeschlagen ist
+            val weights = options.map { 1f + (if (it.minWorld > 0) 0.4f * (b.maxHp - b.hp) / b.maxHp else 0f) }
+            var r = random.nextFloat() * weights.sum()
+            options.firstOrNull { o -> r -= weights[options.indexOf(o)]; r <= 0f } ?: options.last()
         }
-        addBossAttack(kind, x, b.hp)
+        addBossShot(shot, bossMuzzleX, b)
+        b.muzzle = 1f
         emit(Event.BOSS_SHOT)
     }
 
-    private fun addBossAttack(a: BossAttack, x: Float, hp: Int) {
-        val v = bossShotSpeed(hp)
-        fun low(px: Float) { obstacles += Obstacle(px, 0.06f, GROUND_Y - 0.06f, GROUND_Y, Kind.SHOT, vx = v) }
-        fun high(px: Float) { obstacles += Obstacle(px, 0.06f, GROUND_Y - 0.17f, GROUND_Y - 0.11f, Kind.SHOT, vx = v) }
-        when (a) {
-            BossAttack.ORB -> obstacles += Obstacle(x, 0.07f, GROUND_Y - 0.28f, GROUND_Y - 0.21f, Kind.ORB, vx = v)
-            BossAttack.LOW -> low(x)
-            BossAttack.HIGH -> high(x)
-            BossAttack.LOW_LOW -> { low(x); low(x + 0.5f) }
-            BossAttack.LOW_HIGH -> { low(x); high(x + 0.75f) }
-            BossAttack.HIGH_LOW -> { high(x); low(x + 0.6f) }
-            BossAttack.TRIPLE_LOW -> { low(x); low(x + 0.3f); low(x + 0.6f) }
+    /** Austrittspunkt der Schüsse (links vom Boss). */
+    val bossMuzzleX: Float get() = bossX - 0.12f
+
+    private fun addBossShot(shot: BossShot, x: Float, b: Boss) {
+        val v = bossShotSpeed(world, b)
+        fun ball(top: Float, speed: Float = v, motion: Motion = Motion.NONE, fast: Boolean = false, kind: Kind = Kind.SHOT, size: Float = 0.06f) {
+            obstacles += Obstacle(x, size, top, top + size, kind, vx = speed, motion = motion, fast = fast)
         }
+        when (shot) {
+            BossShot.ORB -> ball(GROUND_Y - 0.28f, kind = Kind.ORB, size = 0.07f)
+            BossShot.LOW -> ball(GROUND_Y - 0.06f)
+            BossShot.HIGH -> ball(GROUND_Y - 0.17f)
+            BossShot.FAST -> ball(GROUND_Y - 0.06f, speed = v * FAST_SHOT_FACTOR, fast = true)
+            BossShot.BOUNCE -> ball(GROUND_Y - 0.06f, motion = Motion.BOUNCE)
+            BossShot.GATE -> { ball(GROUND_Y - 0.06f); ball(GROUND_Y - 0.26f) }
+            BossShot.WAVE -> ball(GROUND_Y - 0.06f, motion = Motion.WAVE)
+        }
+        updateShotMotion()
     }
 
-    private fun bossShotSpeed(hp: Int) = BOSS_SHOT_SPEED + 0.06f * (BOSS_HP - hp)
-    private fun bossAttackInterval(hp: Int) = max(1.0f, 1.7f - 0.12f * (BOSS_HP - hp))
+    /** Welle/Hüpfen hängt nur von der x-Position ab – jeder Schuss einer Art verhält sich gleich. */
+    private fun updateShotMotion() {
+        for (o in obstacles) when (o.motion) {
+            Motion.NONE -> Unit
+            Motion.WAVE -> o.yOffset = -WAVE_AMPLITUDE * (0.5f + 0.5f * kotlin.math.sin(o.x * WAVE_K))
+            Motion.BOUNCE -> o.yOffset = -BOUNCE_HEIGHT * abs(kotlin.math.sin(o.x * BOUNCE_K))
+        }
+    }
 
     // ---------- Hindernisse erzeugen ----------
 
@@ -1208,21 +1246,28 @@ class GameWorld(private val random: Random = Random.Default) {
         nextSpawnX = 1000f
     }
 
-    /** Startet den Bosskampf direkt und legt zwei Angriffe im kürzesten Abstand hintereinander. */
-    internal fun placeBossAttacksForTest(first: BossAttack, second: BossAttack?, hp: Int) {
+    /**
+     * Startet den Bosskampf in Welt [inWorld] mit [hp] Lebenspunkten und legt zwei Schüsse so, wie sie im Spiel
+     * im Abstand von einer Sekunde ankommen: der erste ist schon eine Sekunde unterwegs, der zweite kommt gerade heraus.
+     */
+    internal fun placeBossShotsForTest(first: BossShot, second: BossShot?, hp: Int, inWorld: Int) {
         obstacles.clear(); coinList.clear()
+        world = inWorld
         setDistanceForTest(BOSS_DISTANCE)
-        boss = Boss().also { it.intro = 1f; it.hp = hp; it.attackTimer = 1e9f }
+        val b = Boss(bossMaxHp(inWorld)).also { it.intro = 1f; it.hp = hp; it.attackTimer = 1e9f }
+        boss = b
         speed = BOSS_SPEED
-        val x = bossX - 0.12f
-        addBossAttack(first, x, hp)
+        addBossShot(first, bossMuzzleX, b)
         if (second != null) {
-            // Der zweite Angriff startet ein Intervall später am selben Ort.
-            // Weil alles gleich schnell fliegt, ist der Abstand = Intervall × Relativtempo.
-            addBossAttack(second, x + bossAttackInterval(hp) * (BOSS_SPEED + bossShotSpeed(hp)), hp)
+            // ersten Schuss um eine Sekunde Flugzeit nach vorne schieben
+            val v1 = obstacles.first().vx
+            obstacles.forEach { it.x -= BOSS_SHOT_INTERVAL * (BOSS_SPEED + v1) }
+            addBossShot(second, bossMuzzleX, b)
         }
         nextSpawnX = 1000f
     }
+
+    internal fun setWorldForTest(w: Int) { world = w }
 
     internal fun startBossForTest() {
         setDistanceForTest(BOSS_DISTANCE - 0.01f)
@@ -1338,10 +1383,25 @@ class GameWorld(private val random: Random = Random.Default) {
 
         // Endboss
         const val BOSS_DISTANCE = MAX_LEVEL * LEVEL_DISTANCE // nach Level 10
+        /** Lebenspunkte des ersten Bosses; spätere Bosse halten mehr aus. */
         const val BOSS_HP = 6
         const val BOSS_SPEED = 1.5f
         const val BOSS_SHOT_SPEED = 0.45f
         const val BOSS_BONUS = 2000
+        /** Genau eine Sekunde zwischen zwei Schüssen. */
+        const val BOSS_SHOT_INTERVAL = 1.0f
+        const val FAST_SHOT_FACTOR = 1.6f
+        const val WAVE_AMPLITUDE = 0.2f
+        const val WAVE_K = 7.8f
+        const val BOUNCE_HEIGHT = 0.2f
+        const val BOUNCE_K = 6f
+
+        /** Boss-Schwierigkeit steigt mit jeder Welt: mehr Lebenspunkte … */
+        fun bossMaxHp(world: Int) = BOSS_HP + world * 3 / 7
+        /** … schnellere Schüsse (auch je angeschlagener der Boss ist) … */
+        fun bossShotSpeed(world: Int, b: Boss) = BOSS_SHOT_SPEED + 0.07f * world + 0.04f * (b.maxHp - b.hp)
+        /** … und seltener die grüne Kugel. */
+        fun orbEvery(world: Int) = if (world < 4) 3 else 4
 
         fun levelMaxSpeed(level: Int): Float = min(MAX_SPEED, START_SPEED + 0.11f * (level - 1))
 

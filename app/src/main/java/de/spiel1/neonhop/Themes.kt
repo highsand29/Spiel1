@@ -616,12 +616,31 @@ class BossLook(
 )
 
 fun DrawScope.drawThemeBoss(theme: WorldTheme, b: GameWorld.Boss, x: Float, y: Float, u: Float, t: Float, player: Offset) {
+    val ground = GROUND_Y * u
+    // Explosion: Druckwellen und greller Kern
+    if (b.dying >= 0f) {
+        for (k in 0 until 3) {
+            val f = (b.dying * 0.9f - k * 0.2f).coerceIn(0f, 1f)
+            if (f > 0f) drawCircle(Color.White.copy(alpha = 0.6f * (1f - f)), 0.15f * u * (1f + 6f * f), Offset(x, y), style = Stroke(8f * (1f - f) + 1f))
+        }
+        if (b.dying < 0.25f) drawCircle(Color.White.copy(alpha = 1f - b.dying * 4f), 0.3f * u, Offset(x, y))
+    }
     if (b.dying > 1.6f) return
     val scale = if (b.dying >= 0f) (1f - b.dying / 1.6f).coerceAtLeast(0f) else 1f
     val flicker = if (b.dying >= 0f && ((t * 20).toInt() % 2 == 0)) 0.4f else 1f
-    val look = BossLook(Offset(x, y), 0.15f * u * scale, t, b.charge, flicker, player)
-    // Aura in Angriffsfarbe
-    drawCircle(BossRed.copy(alpha = (0.15f + 0.3f * look.charge) * flicker), look.r * (1.8f + 0.3f * look.charge), look.c)
+    // Wackeln bei Treffer, leichtes "Atmen" im Leerlauf
+    val shake = sin(t * 90f) * 0.012f * u * b.flash + if (b.dying >= 0f) sin(t * 70f) * 0.02f * u else 0f
+    val breath = 1f + 0.035f * sin(t * 2.2f)
+    val c = Offset(x + shake, y)
+    val r = 0.15f * u * scale * breath
+    val look = BossLook(c, r, t, b.charge, flicker, player)
+
+    // Schatten am Boden
+    val shadowW = r * 2.6f * (1f - (ground - y) / u * 0.6f).coerceIn(0.3f, 1f)
+    drawOval(Color.Black.copy(alpha = 0.35f * flicker), Offset(c.x - shadowW / 2, ground - r * 0.12f), Size(shadowW, r * 0.24f))
+
+    // Aura, die vor dem Schuss anschwillt
+    drawCircle(BossRed.copy(alpha = (0.12f + 0.25f * look.charge) * flicker), r * (1.8f + 0.3f * look.charge), c)
     when (theme) {
         WorldTheme.NEON -> neonGuardian(look)
         WorldTheme.JUNGLE -> jungleFlower(look, u)
@@ -632,7 +651,40 @@ fun DrawScope.drawThemeBoss(theme: WorldTheme, b: GameWorld.Boss, x: Float, y: F
         WorldTheme.STORM -> stormEye(look)
         WorldTheme.ARENA -> towerGiant(look)
     }
-    if (b.flash > 0f) drawCircle(Color.White.copy(alpha = 0.7f * b.flash), look.r * 1.2f, look.c)
+
+    // Risse: einer pro verlorenem Lebenspunkt
+    val damage = b.maxHp - b.hp
+    for (k in 0 until damage) {
+        val a = k * 2.399f + 0.5f // goldener Winkel -> gleichmäßig verteilt
+        val p0 = c + Offset(cos(a), sin(a)) * (r * 0.2f)
+        val p1 = c + Offset(cos(a + 0.25f), sin(a + 0.25f)) * (r * 0.55f)
+        val p2 = c + Offset(cos(a - 0.1f), sin(a - 0.1f)) * (r * 0.9f)
+        drawLine(Color.Black.copy(alpha = 0.7f * flicker), p0, p1, strokeWidth = 3f)
+        drawLine(Color.Black.copy(alpha = 0.7f * flicker), p1, p2, strokeWidth = 3f)
+        drawLine(Color(0xFFFFB04A).copy(alpha = 0.5f * flicker), p1, p2, strokeWidth = 1f)
+    }
+    // Rauch, wenn er fast besiegt ist
+    if (b.hp <= (b.maxHp + 2) / 3 && b.dying < 0f) {
+        for (k in 0 until 4) {
+            val f = (t * 0.6f + k / 4f) % 1f
+            drawCircle(Color(0xFF555566).copy(alpha = 0.45f * (1f - f)), r * (0.15f + 0.35f * f), c + Offset(r * (0.3f * sin(k * 2f + t)), -r * (0.8f + 1.4f * f)))
+        }
+    }
+
+    // Lade-Ring zieht sich vor dem Schuss an der Mündung zusammen, danach Mündungsblitz
+    val muzzle = Offset(x - 0.12f * u + 0.03f * u, y + r * 0.45f)
+    if (look.charge > 0f && b.dying < 0f) {
+        drawCircle(BossRed.copy(alpha = look.charge), r * (0.9f - 0.65f * look.charge), muzzle, style = Stroke(3f))
+        drawCircle(Color(0xFFFFB04A).copy(alpha = look.charge), r * 0.12f * look.charge, muzzle)
+    }
+    if (b.muzzle > 0f) {
+        for (k in 0 until 6) {
+            val a = PI.toFloat() + (k - 2.5f) * 0.3f
+            drawLine(Color(0xFFFFE14A).copy(alpha = b.muzzle), muzzle, muzzle + Offset(cos(a), sin(a)) * (r * 0.6f * b.muzzle), strokeWidth = 4f)
+        }
+        drawCircle(Color.White.copy(alpha = b.muzzle), r * 0.2f * b.muzzle, muzzle)
+    }
+    if (b.flash > 0f) drawCircle(Color.White.copy(alpha = 0.6f * b.flash), r * 1.25f, c)
 }
 
 /** Auge, das dem Spieler folgt. */
