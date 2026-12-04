@@ -914,9 +914,9 @@ private fun ShopContent(tab: ShopTab, onTab: (ShopTab) -> Unit, profile: Profile
             Spacer(Modifier.height(10.dp))
             Text(
                 when (tab) {
-                    ShopTab.SKINS -> "Einmal kaufen, jederzeit tragen."
-                    ShopTab.TRAILS -> "Einmal kaufen, jederzeit wählen."
-                    ShopTab.EXTRAS -> "Jedes Extra gilt für die nächsten ${Profile.GAMES_PER_EXTRA} Spiele. Nochmal kaufen verlängert."
+                    ShopTab.SKINS -> "${Skin.entries.size} Skins · einmal kaufen, jederzeit tragen · seitlich wischen für mehr →"
+                    ShopTab.TRAILS -> "${Trail.entries.size} Schweife · einmal kaufen, jederzeit wählen · seitlich wischen für mehr →"
+                    ShopTab.EXTRAS -> "${Extra.entries.size} Extras · gelten für die nächsten ${Profile.GAMES_PER_EXTRA} Spiele · nochmal kaufen verlängert →"
                 },
                 color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp, fontFamily = FontFamily.Monospace,
             )

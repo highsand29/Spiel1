@@ -51,7 +51,7 @@ Ein noch nicht ausgelöstes Goodie bleibt bei einem Zusammenstoß erhalten und w
 | 7 Sturm-Insel | Abendhimmel, violette Sturmwand mit Blitzen, Kisten am Fallschirm | das Sturmauge |
 | 8 Kronen-Arena | Burgtürme mit Fahnen, Zuschauertribüne, Steinboden | der Turmriese |
 | 9 Blocksturz | Spielfeld-Gitter, bunte Blockformen stapeln sich, eine fällt | der Block-Turm |
-| 10 Palmen-Metropole | Sonnenuntergang, Hochhäuser, Neonschilder, Palmen, Straße mit Lichtspuren | der Kampfhubschrauber |
+| 10 Palmenstadt | Sonnenuntergang, Hochhäuser, Neonschilder, Palmen, Straße mit Lichtspuren | der Kampfhubschrauber |
 | 11 Kartrennbahn | Tribüne, Zielflaggen-Banner, Reifenstapel, Asphalt mit Randstein | das Turbo-Kart |
 | 12 Ententeich | Teich mit Schilf, Seerosen und Gummienten, Holzsteg | die Riesen-Gummiente |
 | 13 Dorfsportplatz | Flutlichtmasten, Vereinsheim, Werbebanden, Rasen mit Linien | der Flutlicht-Roboter |

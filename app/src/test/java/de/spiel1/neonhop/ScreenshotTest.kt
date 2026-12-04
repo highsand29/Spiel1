@@ -5,6 +5,7 @@ import app.cash.paparazzi.Paparazzi
 import com.android.resources.ScreenOrientation
 import org.junit.Rule
 import org.junit.Test
+import androidx.compose.foundation.layout.fillMaxSize
 import kotlin.random.Random
 
 /**
@@ -299,5 +300,33 @@ class ScreenshotTest {
         w.placeObstacleForTest(GameWorld.Obstacle.block(GameWorld.PLAYER_X + 0.3f, 0.06f, 0.1f))
         while (w.phase == GameWorld.Phase.PLAYING) w.update(1 / 60f)
         repeat(70) { w.update(1 / 60f) }
+    }
+
+    /** Übersicht aller Skins und Schweife (zur Kontrolle der Zeichnungen). */
+    @Test fun allCosmetics() {
+        paparazzi.snapshot {
+            androidx.compose.foundation.Canvas(androidx.compose.ui.Modifier.fillMaxSize()) {
+                drawRect(androidx.compose.ui.graphics.Color(0xFF07021A))
+                val cols = 11
+                val cell = size.width / cols
+                for ((i, sk) in Skin.entries.withIndex()) {
+                    val x = (i % cols) * cell
+                    val y = (i / cols) * cell * 0.75f
+                    val s = cell * 0.5f
+                    drawSkin(sk, androidx.compose.ui.geometry.Offset(x + (cell - s) / 2, y + cell * 0.12f), s, 0.3f)
+                }
+                for ((i, tr) in Trail.entries.withIndex()) {
+                    val x = (i % cols) * cell
+                    val y = size.height * 0.45f + (i / cols) * cell * 0.7f
+                    val head = androidx.compose.ui.geometry.Offset(x + cell * 0.85f, y + cell * 0.3f)
+                    val pts = (0 until GameWorld.TRAIL_LENGTH).map { k ->
+                        val f = k / GameWorld.TRAIL_LENGTH.toFloat()
+                        head + androidx.compose.ui.geometry.Offset(-f * cell * 0.8f, kotlin.math.sin(f * 3f) * cell * 0.15f * f)
+                    }
+                    drawTrail(tr, pts.drop(2), cell * 0.18f, 0.4f)
+                    drawSkin(Skin.NEON, head - androidx.compose.ui.geometry.Offset(cell * 0.09f, cell * 0.09f), cell * 0.18f, 0f)
+                }
+            }
+        }
     }
 }

@@ -79,7 +79,7 @@ enum class WorldTheme(
         skyTop = Color(0xFF05061A), skyBottom = Color(0xFF15183A), ground = Color(0xFF1A1A3A),
     ),
     METRO(
-        "Palmen-Metropole", "der Kampfhubschrauber",
+        "Palmenstadt", "der Kampfhubschrauber",
         block = Color(0xFFFF5CAA), accent = Color(0xFF29F0FF),
         skyTop = Color(0xFF2A0A4A), skyBottom = Color(0xFFFF7A5A), ground = Color(0xFF14101E),
     ),
