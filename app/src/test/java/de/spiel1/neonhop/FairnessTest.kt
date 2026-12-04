@@ -55,11 +55,11 @@ class FairnessTest {
     }
 
     private fun solvable(
-        patterns: List<Pattern>, level: Int, seed: Int, allowDoubleJump: Boolean = true, inShaft: Boolean = false,
+        patterns: List<Pattern>, level: Int, seed: Int, allowDoubleJump: Boolean = true,
         extras: Set<Extra> = emptySet(),
     ) = solvable(seed, allowDoubleJump) {
         it.setExtrasForTest(extras)
-        it.placePatternsForTest(patterns, level, inShaft = inShaft)
+        it.placePatternsForTest(patterns, level)
     }
 
     /** Das Shop-Extra "Schnelligkeit" macht 15 % schneller als das normale Höchsttempo – muss trotzdem fair bleiben. */
@@ -90,12 +90,6 @@ class FairnessTest {
         }
     }
 
-    @Test fun shaftPatternsAreSolvableInShaftMode() {
-        val shaft = Pattern.entries.filter { it.inShaft }
-        for (a in shaft) for (b in shaft) for (seed in 1..2) {
-            assertTrue("Schacht: $a gefolgt von $b (Seed $seed) ist unschaffbar", solvable(listOf(a, b), MAX_LEVEL, seed, inShaft = true))
-        }
-    }
 
     /** Jede Welt: jede Folge zweier Schüsse (eine Sekunde Abstand) – mit vollem und fast besiegtem Boss. */
     @Test fun everyPairOfBossShotsIsSurvivableInEveryWorld() {

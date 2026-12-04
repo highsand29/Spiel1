@@ -31,57 +31,82 @@ enum class WorldTheme(
     val skyTop: Color,
     val skyBottom: Color,
     val ground: Color,
-    /** Färbung des Schacht-Tunnels. */
-    val shaft: Color,
 ) {
     NEON(
         "Neon-Stadt", "der Wächter",
         block = Color(0xFFFF2BD6), accent = Color(0xFF29F0FF),
         skyTop = Color(0xFF07021A), skyBottom = Color(0xFF3A0A4A), ground = Color(0xFF12002A),
-        shaft = Color(0xFF2AFFD5),
     ),
     JUNGLE(
         "Urwald", "die Würgeblume",
         block = Color(0xFFB8FF3A), accent = Color(0xFF3AFFB0),
         skyTop = Color(0xFF01120A), skyBottom = Color(0xFF0B3A24), ground = Color(0xFF021A0D),
-        shaft = Color(0xFF7CFF4A),
     ),
     ICE(
         "Antarktis", "der Frostkristall",
         block = Color(0xFFB9D9FF), accent = Color(0xFF8CF5FF),
         skyTop = Color(0xFF020818), skyBottom = Color(0xFF123A6A), ground = Color(0xFF0A2142),
-        shaft = Color(0xFFA9E8FF),
     ),
     MOON(
         "Mond", "das Mutterschiff",
         block = Color(0xFFD6C9FF), accent = Color(0xFFC08CFF),
         skyTop = Color(0xFF000004), skyBottom = Color(0xFF14102A), ground = Color(0xFF1C1A2E),
-        shaft = Color(0xFFC08CFF),
     ),
     CANDY(
         "Candyland", "der Zuckerkönig",
         block = Color(0xFFFF6FD0), accent = Color(0xFFFFB3F0),
         skyTop = Color(0xFF2A0630), skyBottom = Color(0xFF8A2A7A), ground = Color(0xFF3A0838),
-        shaft = Color(0xFFFF9BE0),
     ),
     // Eigene Welten im Stil bekannter Spiele-Genres (keine fremden Figuren, Namen oder Grafiken)
     BLOCKS(
         "Klotzland", "der Klotz-Golem",
         block = Color(0xFF4CFFB0), accent = Color(0xFF7CFF6A),
         skyTop = Color(0xFF061633), skyBottom = Color(0xFF1C5A7A), ground = Color(0xFF2A1A0E),
-        shaft = Color(0xFF7CFF6A),
     ),
     STORM(
         "Sturm-Insel", "das Sturmauge",
         block = Color(0xFFFF5C8A), accent = Color(0xFFFFB04A),
         skyTop = Color(0xFF1A0A2E), skyBottom = Color(0xFFB8486A), ground = Color(0xFF2A1430),
-        shaft = Color(0xFFB45CFF),
     ),
     ARENA(
         "Kronen-Arena", "der Turmriese",
         block = Color(0xFF9DB4FF), accent = Color(0xFFFFD84A),
         skyTop = Color(0xFF0A1030), skyBottom = Color(0xFF2E3A7A), ground = Color(0xFF1E1A2A),
-        shaft = Color(0xFF9DB4FF),
+    ),
+    BLOCKFALL(
+        "Blocksturz", "der Block-Turm",
+        block = Color(0xFFFF4CC8), accent = Color(0xFF29F0FF),
+        skyTop = Color(0xFF05061A), skyBottom = Color(0xFF15183A), ground = Color(0xFF1A1A3A),
+    ),
+    METRO(
+        "Palmen-Metropole", "der Kampfhubschrauber",
+        block = Color(0xFFFF5CAA), accent = Color(0xFF29F0FF),
+        skyTop = Color(0xFF2A0A4A), skyBottom = Color(0xFFFF7A5A), ground = Color(0xFF14101E),
+    ),
+    KART(
+        "Kartrennbahn", "das Turbo-Kart",
+        block = Color(0xFF4CFF8B), accent = Color.White,
+        skyTop = Color(0xFF0A2A5A), skyBottom = Color(0xFF3A8ACA), ground = Color(0xFF2A2A30),
+    ),
+    POND(
+        "Ententeich", "die Riesen-Gummiente",
+        block = Color(0xFF5CE1E6), accent = Color(0xFFFFD84A),
+        skyTop = Color(0xFF061A2A), skyBottom = Color(0xFF1E5A6A), ground = Color(0xFF5A3A1E),
+    ),
+    VILLAGE(
+        "Dorfsportplatz", "der Flutlicht-Roboter",
+        block = Color(0xFFE8E8F0), accent = Color(0xFF4CFF6A),
+        skyTop = Color(0xFF040812), skyBottom = Color(0xFF14243A), ground = Color(0xFF1E5A2A),
+    ),
+    STADIUM(
+        "Meisterstadion", "der Meister-Pokal",
+        block = Color(0xFFFF3B4A), accent = Color.White,
+        skyTop = Color(0xFF0A0408), skyBottom = Color(0xFF2A0A14), ground = Color(0xFF175A26),
+    ),
+    BRAINROT(
+        "Brainrot-Chaos", "der Brainrot-König",
+        block = Color(0xFFB6FF3A), accent = Color(0xFFFF4CC8),
+        skyTop = Color(0xFF1A0A2A), skyBottom = Color(0xFF3A1A5A), ground = Color(0xFF1A0A2A),
     );
 
     companion object {
@@ -113,6 +138,13 @@ fun DrawScope.drawThemeLandscape(
         WorldTheme.BLOCKS -> blockSky(u, t, scroll, alpha)
         WorldTheme.STORM -> stormSky(stars, u, t, scroll, alpha)
         WorldTheme.ARENA -> arenaSky(stars, u, t, scroll, alpha)
+        WorldTheme.BLOCKFALL -> blockfallSky(u, t, scroll, alpha)
+        WorldTheme.METRO -> metroSky(u, t, scroll, alpha)
+        WorldTheme.KART -> kartSky(u, t, scroll, alpha)
+        WorldTheme.POND -> pondSky(u, t, scroll, alpha)
+        WorldTheme.VILLAGE -> villageSky(stars, u, t, scroll, alpha)
+        WorldTheme.STADIUM -> stadiumSky(stars, u, t, scroll, alpha)
+        WorldTheme.BRAINROT -> brainrotSky(u, t, scroll, alpha)
     }
     // Boden
     val groundTop = GROUND_Y * u
@@ -126,6 +158,13 @@ fun DrawScope.drawThemeLandscape(
         WorldTheme.BLOCKS -> blockGround(u, scroll, alpha)
         WorldTheme.STORM -> stormGround(u, t, scroll, alpha)
         WorldTheme.ARENA -> arenaGround(u, scroll, alpha)
+        WorldTheme.BLOCKFALL -> blockfallGround(u, scroll, alpha)
+        WorldTheme.METRO -> metroGround(u, t, scroll, alpha)
+        WorldTheme.KART -> kartGround(u, scroll, alpha)
+        WorldTheme.POND -> pondGround(u, scroll, alpha)
+        WorldTheme.VILLAGE -> villageGround(u, scroll, alpha)
+        WorldTheme.STADIUM -> stadiumGround(u, scroll, alpha)
+        WorldTheme.BRAINROT -> brainrotGround(u, t, scroll, alpha)
     }
 }
 
@@ -650,6 +689,13 @@ fun DrawScope.drawThemeBoss(theme: WorldTheme, b: GameWorld.Boss, x: Float, y: F
         WorldTheme.BLOCKS -> blockGolem(look)
         WorldTheme.STORM -> stormEye(look)
         WorldTheme.ARENA -> towerGiant(look)
+        WorldTheme.BLOCKFALL -> blockTowerBoss(look)
+        WorldTheme.METRO -> helicopterBoss(look)
+        WorldTheme.KART -> kartBoss(look)
+        WorldTheme.POND -> duckBoss(look)
+        WorldTheme.VILLAGE -> floodlightBoss(look)
+        WorldTheme.STADIUM -> trophyBoss(look)
+        WorldTheme.BRAINROT -> brainrotBoss(look)
     }
 
     // Risse: einer pro verlorenem Lebenspunkt

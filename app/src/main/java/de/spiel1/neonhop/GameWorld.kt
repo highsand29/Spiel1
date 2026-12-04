@@ -33,15 +33,13 @@ class GameWorld(private val random: Random = Random.Default) {
     /** Ereignisse für die Oberfläche (Sound, Vibration, Speichern). */
     enum class Event {
         NEW_GAME, JUMP, DOUBLE_JUMP, COIN, BIG_COIN, CRASH, GAME_OVER, CHECKPOINT, EXTRA_LIFE, LEVEL_UP,
-        REVERSE, GRAVITY, SHAFT_ENTER, SHAFT_EXIT,
+        REVERSE, GRAVITY,
         BOSS_APPEAR, BOSS_SHOT, BOSS_HIT, BOSS_DEFEATED, WORLD_CLEAR, WON,
         GOODIE_READY, GOODIE_START, GOODIE_END, SHIELD_SMASH,
         /** Spiel im Pausemenü abgebrochen (Ergebnis zählt für die Highscores). */
         ABORTED,
     }
 
-    /** RUN = normal waagerecht. In den Schacht-Modi wird die Welt um 90° gedreht gezeichnet. */
-    enum class Mode { RUN, SHAFT_UP, SHAFT_DOWN }
 
     /** Spielstand, der beim Schließen der App gesichert wird. */
     data class SavedRun(
@@ -59,31 +57,29 @@ class GameWorld(private val random: Random = Random.Default) {
     /**
      * Hindernis-Muster. Jedes wird ab einem bestimmten Level freigeschaltet.
      * [extraGap] = zusätzliche Erholungszeit (Sekunden) danach.
-     * [inShaft] = darf im Schacht vorkommen. [special] = Sonder-Ereignis (selten, nie direkt hintereinander).
+     * [special] = Richtungswechsel (selten, nie direkt hintereinander).
      */
     enum class Pattern(
-        val minLevel: Int, val extraGap: Float = 0f, val inShaft: Boolean = false, val special: Boolean = false,
+        val minLevel: Int, val extraGap: Float = 0f, val special: Boolean = false,
         val onlyWithFlight: Boolean = false,
     ) {
-        SINGLE(1, inShaft = true),            // einzelner Block
-        DOUBLE(1, inShaft = true),            // zwei Blöcke hintereinander
-        HANGING(1, inShaft = true),           // Pfeiler von oben
-        BAR(2, 0.1f, inShaft = true),         // schwebender Balken
-        PLATFORM(2, 0.1f, inShaft = true),    // blauer Pfeiler zum Draufspringen
-        TALL(3, 0.2f),                        // hoher Turm: nur mit Doppelsprung
+        SINGLE(1),            // einzelner Block
+        DOUBLE(1),            // zwei Blöcke hintereinander
+        HANGING(1),           // Pfeiler von oben
+        BAR(2, 0.1f),         // schwebender Balken
+        PLATFORM(2, 0.1f),    // blauer Pfeiler zum Draufspringen
+        TALL(3, 0.32f),                        // hoher Turm: nur mit Doppelsprung
         REVERSE(2, special = true),           // lila Wand: Richtungswechsel links/rechts
         STAIRS(4, 0.1f),                      // drei ansteigende Blöcke
         GRAVITY(3, special = true),           // gelbes Portal: Schwerkraft umkehren
         BAR_BLOCK(5, 0.1f),                   // unter dem Balken durch, direkt danach springen
         HANGING_GATE(5, 0.1f),                // Block unter hängendem Pfeiler: durchs "Fenster"
-        SHAFT_UP(4, special = true),          // Schacht: senkrecht nach oben
         PLATFORM_STEPS(6, 0.25f),             // niedriger, dann hoher blauer Pfeiler
         WIDE(6, 0.15f),                       // breiter, hoher Block
-        SHAFT_DOWN(4, special = true),        // Schacht: senkrecht nach unten
         BLOCK_HANGING(7, 0.15f),              // über Block springen, danach tief bleiben
         PLATFORM_HANGING(7, 0.15f),           // auf blauem Pfeiler unter hängendem durch
-        TALL_DOUBLE(8, 0.2f),                 // Block und direkt danach ein Turm
-        PIT(2, 0.1f, inShaft = true),         // Abgrund im Boden: drüberspringen
+        TALL_DOUBLE(8, 0.32f),                 // Block und direkt danach ein Turm
+        PIT(2, 0.1f),         // Abgrund im Boden: drüberspringen
         PIT_WIDE(5, 0.15f),                   // breiter Abgrund: weiter Sprung (Doppelsprung hilft)
         PIT_BLOCK(7, 0.15f),                  // Abgrund, direkt danach ein Block
         /** Versteckte Höhle an der Decke – nur fliegend erreichbar, voller Münzen. Kommt nur beim Fliegen. */
@@ -99,8 +95,6 @@ class GameWorld(private val random: Random = Random.Default) {
         PLATFORM,   // vom Boden, oben begehbar – nur seitlich tödlich
         REVERSE,    // Wand: kehrt die Laufrichtung um
         GRAVITY,    // Portal: kehrt die Schwerkraft um
-        SHAFT_UP,   // Tor in einen Schacht nach oben
-        SHAFT_DOWN, // Tor in einen Schacht nach unten
         SHOT,       // rote Kugel des Endbosses, tödlich
         ORB,        // grüne Kugel des Endbosses: anspringen = zurückschleudern
         PIT,        // Abgrund im Boden (kein Hindernis zum Anstoßen – man fällt hinein)
@@ -128,7 +122,7 @@ class GameWorld(private val random: Random = Random.Default) {
         val curBottom: Float get() = bottom + yOffset
         /** Tore und Portale lösen etwas aus, statt zu töten. */
         val isTrigger: Boolean
-            get() = kind == Kind.REVERSE || kind == Kind.GRAVITY || kind == Kind.SHAFT_UP || kind == Kind.SHAFT_DOWN
+            get() = kind == Kind.REVERSE || kind == Kind.GRAVITY
 
         companion object {
             fun block(x: Float, w: Float, h: Float) = Obstacle(x, w, GROUND_Y - h, GROUND_Y)
@@ -187,9 +181,9 @@ class GameWorld(private val random: Random = Random.Default) {
         LOW(0),     // tief: drüberspringen
         HIGH(0),    // hoch: unten bleiben
         FAST(1),    // tief und viel schneller
-        BOUNCE(2),  // hüpft über den Boden: im richtigen Moment springen
-        GATE(3),    // tief + hoch übereinander: mit kleinem Hüpfer durch die Lücke
-        WAVE(4),    // schwingt auf und ab
+        BOUNCE(3),  // hüpft über den Boden: im richtigen Moment springen
+        GATE(5),    // tief + hoch übereinander: mit kleinem Hüpfer durch die Lücke
+        WAVE(7),    // schwingt auf und ab
     }
 
     var phase = Phase.MENU
@@ -224,15 +218,6 @@ class GameWorld(private val random: Random = Random.Default) {
     /** Animiert zwischen 1 (normal) und -1 (kopfüber) – für den Hintergrund. */
     var gravityAnim = 1f
         private set
-    var mode = Mode.RUN
-        private set
-    /** Animiert 0 (waagerecht) → 1 (Schacht). */
-    var shaftBlend = 0f
-        private set
-    /** Letzte Schacht-Richtung (für die Rück-Animation). */
-    var shaftDirection = Mode.SHAFT_UP
-        private set
-    private var shaftEndDistance = 0f
     /** Physische Kameraposition – für den Hintergrund. */
     var scroll = 0f
         private set
@@ -287,7 +272,15 @@ class GameWorld(private val random: Random = Random.Default) {
     private var flightTarget: Float? = null
     /** Fliegen wirkt nur im laufenden Spiel – nach einem Zusammenstoß muss ein Tipp wieder neu starten. */
     val isFlying: Boolean get() = activeGoodie == Goodie.FLY && phase == Phase.PLAYING
-    val isShielded: Boolean get() = activeGoodie == Goodie.SHIELD
+    /** Schutzschild: Goodie oder Startschild (Shop-Extra). */
+    val isShielded: Boolean get() = activeGoodie == Goodie.SHIELD || startShieldTime > 0f
+    /** Restzeit des Startschilds (Shop-Extra "Startschild"). */
+    var startShieldTime = 0f
+        private set
+    /** Sprünge bis zum Boden: 2, mit dem Extra "Dreifachsprung" 3. */
+    val maxJumps: Int get() = if (Extra.TRIPLE_JUMP in runExtras) 3 else MAX_JUMPS
+    /** Chance auf 10er-Münzen, mit "Glücksklee" dreifach. */
+    private val bigCoinChance: Float get() = BIG_COIN_CHANCE * if (Extra.LUCKY in runExtras) 3f else 1f
     val reflected = mutableListOf<Reflected>()
 
     /** Ereignisse seit dem letzten Abholen durch die Oberfläche. */
@@ -298,6 +291,12 @@ class GameWorld(private val random: Random = Random.Default) {
     var time = 0f
         private set
     var deathFlash = 0f
+        private set
+    /** Kamerawackeln (0..1) nach Zusammenstößen und Treffern. */
+    var shake = 0f
+        private set
+    /** Stauchung der Figur nach einer Landung (0..1). */
+    var landSquash = 0f
         private set
     var timeSinceDeath = 0f
         private set
@@ -318,10 +317,10 @@ class GameWorld(private val random: Random = Random.Default) {
 
     /** Tatsächliche Laufgeschwindigkeit (im Schacht etwas langsamer, weil man weniger weit sieht). */
     val effectiveSpeed: Float
-        get() = (if (mode == Mode.RUN) speed else speed * SHAFT_SPEED_FACTOR) * (if (Extra.TURBO in runExtras) TURBO_FACTOR else 1f)
+        get() = speed * (if (Extra.TURBO in runExtras) TURBO_FACTOR else 1f)
 
     /** Wie weit man nach vorne sieht (logisch). */
-    val lookAhead: Float get() = if (mode == Mode.RUN) viewWidth else SHAFT_VIEW
+    val lookAhead: Float get() = viewWidth
 
     /** Logische x-Position des Bosses (fliegt beim Auftauchen von rechts herein). */
     val bossX: Float
@@ -412,6 +411,7 @@ class GameWorld(private val random: Random = Random.Default) {
         activeGoodie = null
         goodieTime = 0f
         flightTarget = null
+        startShieldTime = if (Extra.START_SHIELD in runExtras) START_SHIELD_TIME else 0f
         trail.clear()
         playerY = GROUND_Y - playerSize
         playerVy = 0f
@@ -421,8 +421,6 @@ class GameWorld(private val random: Random = Random.Default) {
         cameraOffset = 0f
         gravityFlipped = false
         gravityAnim = 1f
-        mode = Mode.RUN
-        shaftBlend = 0f
         patternsSinceSpecial = 0
         distance = checkpointDistance
         speed = checkpointSpeed
@@ -466,7 +464,7 @@ class GameWorld(private val random: Random = Random.Default) {
             Phase.PLAYING -> Unit
         }
         if (isFlying) return false // beim Fliegen steuert der Finger die Höhe
-        if (jumpsUsed >= MAX_JUMPS) return false
+        if (jumpsUsed >= maxJumps) return false
         playerVy = if (jumpsUsed == 0) -JUMP_VELOCITY else -DOUBLE_JUMP_VELOCITY
         jumpsUsed++
         emit(if (jumpsUsed == 1) Event.JUMP else Event.DOUBLE_JUMP)
@@ -505,7 +503,7 @@ class GameWorld(private val random: Random = Random.Default) {
         goodieReady = null
         activeGoodie = g
         goodieTime = GOODIE_DURATION
-        if (g == Goodie.FLY) { playerVy = min(playerVy, 0f); jumpsUsed = MAX_JUMPS; caveThisFlight = false }
+        if (g == Goodie.FLY) { playerVy = min(playerVy, 0f); jumpsUsed = maxJumps; caveThisFlight = false }
         emit(Event.GOODIE_START)
         burst(PLAYER_X + playerSize / 2, playerY + playerSize / 2, 30, hue = goodieHue(g), power = 1.3f)
         return true
@@ -534,6 +532,8 @@ class GameWorld(private val random: Random = Random.Default) {
         time += dt
         updateParticles(dt)
         if (deathFlash > 0f) deathFlash = max(0f, deathFlash - dt * 2f)
+        if (shake > 0f) shake = max(0f, shake - dt * 2.5f)
+        if (landSquash > 0f) landSquash = max(0f, landSquash - dt * 6f)
         if (phase == Phase.GAME_OVER || phase == Phase.CRASHED || phase == Phase.WON || phase == Phase.WORLD_CLEAR) timeSinceDeath += dt
         if (checkpointFlash > 0f) checkpointFlash = max(0f, checkpointFlash - dt)
         if (lifeFlash > 0f) lifeFlash = max(0f, lifeFlash - dt)
@@ -541,6 +541,7 @@ class GameWorld(private val random: Random = Random.Default) {
 
         animateView(dt)
         updateGoodie(dt)
+        if (startShieldTime > 0f) startShieldTime = max(0f, startShieldTime - dt)
 
         // Tempo: steigt bis zur Obergrenze des Levels; beim Boss fest
         val target = if (boss != null) BOSS_SPEED else levelMaxSpeed(level)
@@ -558,7 +559,6 @@ class GameWorld(private val random: Random = Random.Default) {
             emit(Event.CHECKPOINT)
             burst(PLAYER_X + playerSize / 2, playerY, 25, hue = 140, power = 1.2f)
         }
-        if (mode != Mode.RUN && distance >= shaftEndDistance) exitShaft()
         if (boss == null && distance >= BOSS_DISTANCE) startBoss()
 
         // Spielerphysik
@@ -593,10 +593,13 @@ class GameWorld(private val random: Random = Random.Default) {
         }
         val floor = support - playerSize
         if (playerY >= floor) {
-            if (jumpsUsed > 0 && playerVy > 0.3f) burst(PLAYER_X + playerSize / 2, support, 6, hue = 300)
+            if (jumpsUsed > 0 && playerVy > 0.3f) {
+                burst(PLAYER_X + playerSize / 2, support, 6, hue = 300)
+                landSquash = min(1f, playerVy / 2.5f)
+            }
             playerY = floor
             playerVy = 0f
-            jumpsUsed = if (isFlying) MAX_JUMPS else 0
+            jumpsUsed = if (isFlying) maxJumps else 0
             rotation = (Math.round(rotation / 90f) * 90f) % 360f
         } else {
             rotation = (rotation + 360f * dt * 1.4f) % 360f
@@ -648,7 +651,6 @@ class GameWorld(private val random: Random = Random.Default) {
                 when (o.kind) {
                     Kind.REVERSE -> if (!o.used) { reverseDirection(o); return false }
                     Kind.GRAVITY -> if (!o.used) { flipGravity(o); return false }
-                    Kind.SHAFT_UP, Kind.SHAFT_DOWN -> if (!o.used) { enterShaft(o); return false }
                     Kind.ORB -> deflect = o
                     Kind.PIT -> Unit // Abgrund: wird oben beim Boden behandelt
                     // auf blauen Pfeilern und dem Höhlenboden darf man stehen – nur seitlich ist es tödlich
@@ -674,8 +676,6 @@ class GameWorld(private val random: Random = Random.Default) {
         }
         val gTarget = if (gravityFlipped) -1f else 1f
         gravityAnim = if (gravityAnim < gTarget) min(gTarget, gravityAnim + dt * 5f) else max(gTarget, gravityAnim - dt * 5f)
-        val sTarget = if (mode == Mode.RUN) 0f else 1f
-        shaftBlend = if (shaftBlend < sTarget) min(sTarget, shaftBlend + dt / 0.8f) else max(sTarget, shaftBlend - dt / 0.8f)
     }
 
     private val smashed = mutableListOf<Obstacle>()
@@ -739,6 +739,7 @@ class GameWorld(private val random: Random = Random.Default) {
         goodieTime = 0f
         flightTarget = null
         lives--
+        shake = 1f
         phase = if (lives > 0) Phase.CRASHED else Phase.GAME_OVER
         emit(if (lives > 0) Event.CRASH else Event.GAME_OVER)
         deathFlash = 1f
@@ -791,7 +792,7 @@ class GameWorld(private val random: Random = Random.Default) {
         clearAhead(keep = portal)
         playerY = FLIP_SUM - playerY - playerSize
         playerVy = -playerVy
-        jumpsUsed = MAX_JUMPS // während des "Fallens" zur neuen Seite nicht springen
+        jumpsUsed = maxJumps // während des "Fallens" zur neuen Seite nicht springen
         val mirroredObstacles = obstacles.map {
             it.copy(top = FLIP_SUM - it.bottom, bottom = FLIP_SUM - it.top)
         }
@@ -805,37 +806,9 @@ class GameWorld(private val random: Random = Random.Default) {
         burst(PLAYER_X + playerSize / 2, playerY + playerSize / 2, 30, hue = 55, power = 1.3f)
     }
 
-    /** Schacht-Tor: die Welt dreht sich um 90°, man läuft eine Wand hoch bzw. runter. */
-    private fun enterShaft(gate: Obstacle) {
-        trail.clear()
-        gate.used = true
-        clearAhead(keep = gate)
-        // Spiegelungen zurücksetzen – die Dreh-Animation überdeckt den Wechsel
-        mirrored = false
-        cameraOffset = 0f
-        gravityFlipped = false
-        gravityAnim = 1f
-        mode = if (gate.kind == Kind.SHAFT_UP) Mode.SHAFT_UP else Mode.SHAFT_DOWN
-        shaftDirection = mode
-        shaftEndDistance = distance + SHAFT_LENGTH
-        nextSpawnX = PLAYER_X + 1.5f // Zeit für die Drehung
-        patternsSinceSpecial = 0
-        emit(Event.SHAFT_ENTER)
-        burst(PLAYER_X + playerSize / 2, playerY + playerSize / 2, 30, hue = 170, power = 1.3f)
-    }
-
-    private fun exitShaft() {
-        mode = Mode.RUN
-        clearAhead()
-        nextSpawnX = max(nextSpawnX, viewWidth + 0.3f)
-        patternsSinceSpecial = 0
-        emit(Event.SHAFT_EXIT)
-    }
-
     // ---------- Endboss ----------
 
     private fun startBoss() {
-        mode = Mode.RUN
         mirrored = false
         cameraOffset = 0f
         gravityFlipped = false
@@ -882,6 +855,7 @@ class GameWorld(private val random: Random = Random.Default) {
                 it.remove()
                 b.hp--
                 b.flash = 1f
+                shake = 0.6f
                 emit(Event.BOSS_HIT)
                 burst(bossX - 0.1f, bossY, 30, hue = 130, power = 1.5f)
                 if (b.hp <= 0) {
@@ -968,7 +942,7 @@ class GameWorld(private val random: Random = Random.Default) {
 
     /** Höhle, sobald man fliegt (einmal pro Flug), solange genug Flugzeit übrig ist. */
     private fun wantsCave(): Boolean =
-        mode == Mode.RUN && boss == null && isFlying && !caveThisFlight && goodieTime > 5f
+        boss == null && isFlying && !caveThisFlight && goodieTime > 5f
 
     private fun pickPattern(): Pattern {
         // kurz vor dem Boss keine Sonder-Ereignisse mehr
@@ -977,7 +951,6 @@ class GameWorld(private val random: Random = Random.Default) {
         val pendingSpecial = obstacles.any { it.isTrigger && !it.used }
         val unlocked = Pattern.entries.filter {
             it.minLevel <= level && !it.onlyWithFlight &&
-                (mode == Mode.RUN || it.inShaft) &&
                 (!it.special || (patternsSinceSpecial >= MIN_PATTERNS_BETWEEN_SPECIALS && !nearBoss && !pendingSpecial))
         }
         val specialsUnlocked = unlocked.filter { it.special }
@@ -1001,14 +974,14 @@ class GameWorld(private val random: Random = Random.Default) {
         return unlocked.last()
     }
 
-    /** Schacht hoch und runter zählen beim Ausgleich als eine Art. */
-    private fun specialGroup(p: Pattern) = if (p == Pattern.SHAFT_DOWN) Pattern.SHAFT_UP else p
+    private fun specialGroup(p: Pattern) = p
 
     /** Abstand bis zum nächsten Muster: schrumpft mit dem Level, wächst mit dem Tempo. */
     private fun gapAfter(p: Pattern, d: Float, roll: Float): Float {
         val s = effectiveSpeed
-        val minGap = s * (0.7f - 0.25f * d + p.extraGap)
-        val extra = s * roll * (0.75f - 0.45f * d)
+        // enger als früher (0,7/0,75): Hindernisse stehen näher beieinander
+        val minGap = s * (GAP_BASE - GAP_DIFFICULTY * d + p.extraGap)
+        val extra = s * roll * (GAP_RANDOM - 0.3f * d)
         return minGap + extra
     }
 
@@ -1041,7 +1014,7 @@ class GameWorld(private val random: Random = Random.Default) {
                 val gap = 0.22f - 0.04f * d
                 block(x, 0.06f, h)
                 block(x + gap, 0.06f, h + 0.04f)
-                if (random.nextFloat() < BIG_COIN_CHANCE) coinList += Coin(x + gap / 2 + 0.03f, BIG_COIN_Y, value = BIG_COIN_VALUE)
+                if (random.nextFloat() < bigCoinChance) coinList += Coin(x + gap / 2 + 0.03f, BIG_COIN_Y, value = BIG_COIN_VALUE)
                 else coinList += Coin(x + gap / 2 + 0.03f, GROUND_Y - h - 0.22f)
                 x + gap + 0.06f
             }
@@ -1056,7 +1029,7 @@ class GameWorld(private val random: Random = Random.Default) {
                 val h = rnd(0.27f, 0.31f) * TOWER_SCALE
                 block(x, w, h)
                 coinList += Coin(x + w / 2, GROUND_Y - h - 0.06f)
-                if (random.nextFloat() < BIG_COIN_CHANCE) coinList += Coin(x + w / 2, BIG_COIN_Y, value = BIG_COIN_VALUE)
+                if (random.nextFloat() < bigCoinChance) coinList += Coin(x + w / 2, BIG_COIN_Y, value = BIG_COIN_VALUE)
                 x + w
             }
             Pattern.STAIRS -> {
@@ -1112,10 +1085,6 @@ class GameWorld(private val random: Random = Random.Default) {
                 obstacles += Obstacle.gate(x, Kind.GRAVITY)
                 x + 0.06f
             }
-            Pattern.SHAFT_UP, Pattern.SHAFT_DOWN -> {
-                obstacles += Obstacle.gate(x, if (p == Pattern.SHAFT_UP) Kind.SHAFT_UP else Kind.SHAFT_DOWN)
-                x + 0.06f
-            }
             Pattern.HANGING_GATE -> {
                 val w = rnd(0.06f, 0.09f)
                 val h = rnd(0.05f, 0.07f)
@@ -1155,7 +1124,7 @@ class GameWorld(private val random: Random = Random.Default) {
                 obstacles += Obstacle.pit(x, w)
                 coinArc(x + w / 2, GROUND_Y - 0.26f, n = 5)
                 // seltene 10er-Münze hoch über dem Abgrund
-                if (random.nextFloat() < BIG_COIN_CHANCE * 2) coinList += Coin(x + w / 2, BIG_COIN_Y, value = BIG_COIN_VALUE)
+                if (random.nextFloat() < bigCoinChance * 2) coinList += Coin(x + w / 2, BIG_COIN_Y, value = BIG_COIN_VALUE)
                 x + w
             }
             Pattern.PIT_BLOCK -> {
@@ -1229,15 +1198,10 @@ class GameWorld(private val random: Random = Random.Default) {
         patterns: List<Pattern>,
         atLevel: Int,
         startX: Float = PLAYER_X + 0.8f,
-        inShaft: Boolean = false,
     ) {
         obstacles.clear(); coinList.clear()
         setDistanceForTest((atLevel - 1) * LEVEL_DISTANCE)
         speed = levelMaxSpeed(atLevel)
-        if (inShaft) {
-            mode = Mode.SHAFT_UP
-            shaftEndDistance = 1e9f
-        }
         var x = startX
         for (p in patterns) {
             val end = addPattern(p, x, difficulty)
@@ -1289,19 +1253,19 @@ class GameWorld(private val random: Random = Random.Default) {
         val playerY: Float, val playerVy: Float, val jumpsUsed: Int, val speed: Float,
         val distance: Float, val obstacles: List<Obstacle>, val phase: Phase, val lives: Int,
         val mirrored: Boolean, val cameraOffset: Float, val nextSpawnX: Float,
-        val gravityFlipped: Boolean, val mode: Mode,
+        val gravityFlipped: Boolean,
     )
 
     internal fun snapshot() = Snapshot(
         playerY, playerVy, jumpsUsed, speed, distance, obstacles.map { it.copy() }, phase, lives,
-        mirrored, cameraOffset, nextSpawnX, gravityFlipped, mode,
+        mirrored, cameraOffset, nextSpawnX, gravityFlipped,
     )
 
     internal fun restore(s: Snapshot) {
         playerY = s.playerY; playerVy = s.playerVy; jumpsUsed = s.jumpsUsed; speed = s.speed
         distance = s.distance; phase = s.phase; lives = s.lives
         mirrored = s.mirrored; cameraOffset = s.cameraOffset; nextSpawnX = s.nextSpawnX
-        gravityFlipped = s.gravityFlipped; mode = s.mode
+        gravityFlipped = s.gravityFlipped
         events.clear()
         obstacles.clear()
         s.obstacles.forEach { obstacles += it.copy() }
@@ -1343,10 +1307,11 @@ class GameWorld(private val random: Random = Random.Default) {
         const val MAX_LIVES = 9
         const val COINS_PER_LIFE = 10
 
-        // Schacht
-        const val SHAFT_LENGTH = 7f
-        const val SHAFT_VIEW = 1.0f
-        const val SHAFT_SPEED_FACTOR = 0.8f
+
+        // Abstand zwischen Hindernis-Mustern (in Sekunden Laufzeit)
+        const val GAP_BASE = 0.52f
+        const val GAP_DIFFICULTY = 0.2f
+        const val GAP_RANDOM = 0.45f
 
         // Richtungswechsel: mindestens so viele normale Muster dazwischen, Gewicht bei der Zufallsauswahl
         const val MIN_PATTERNS_BETWEEN_SPECIALS = 2
@@ -1370,10 +1335,11 @@ class GameWorld(private val random: Random = Random.Default) {
         const val TURBO_FACTOR = 1.15f
         const val SMALL_SCALE = 0.7f
         const val EXTRA_LIVES_BONUS = 2
+        const val START_SHIELD_TIME = 8f
         const val TRAIL_LENGTH = 32
 
         // Welten und Goodies
-        const val WORLD_COUNT = 8
+        const val WORLD_COUNT = 15
         const val COINS_PER_GOODIE = 20
         const val GOODIE_DURATION = 10f
         const val FLY_SPEED = 1.6f
@@ -1397,11 +1363,11 @@ class GameWorld(private val random: Random = Random.Default) {
         const val BOUNCE_K = 6f
 
         /** Boss-Schwierigkeit steigt mit jeder Welt: mehr Lebenspunkte … */
-        fun bossMaxHp(world: Int) = BOSS_HP + world * 3 / 7
+        fun bossMaxHp(world: Int) = BOSS_HP + world * 3 / (WORLD_COUNT - 1)
         /** … schnellere Schüsse (auch je angeschlagener der Boss ist) … */
-        fun bossShotSpeed(world: Int, b: Boss) = BOSS_SHOT_SPEED + 0.07f * world + 0.04f * (b.maxHp - b.hp)
+        fun bossShotSpeed(world: Int, b: Boss) = BOSS_SHOT_SPEED + 0.49f * world / (WORLD_COUNT - 1) + 0.04f * (b.maxHp - b.hp)
         /** … und seltener die grüne Kugel. */
-        fun orbEvery(world: Int) = if (world < 4) 3 else 4
+        fun orbEvery(world: Int) = if (world < WORLD_COUNT / 2) 3 else 4
 
         fun levelMaxSpeed(level: Int): Float = min(MAX_SPEED, START_SPEED + 0.11f * (level - 1))
 

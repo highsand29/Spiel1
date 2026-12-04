@@ -19,7 +19,7 @@ object Synth {
     const val RATE = 22050
 
     enum class Sfx {
-        JUMP, DOUBLE_JUMP, COIN, CRASH, GAME_OVER, CHECKPOINT, EXTRA_LIFE, REVERSE, GRAVITY, SHAFT,
+        JUMP, DOUBLE_JUMP, COIN, CRASH, GAME_OVER, CHECKPOINT, EXTRA_LIFE, REVERSE, GRAVITY,
         BOSS_APPEAR, BOSS_SHOT, BOSS_HIT, BOSS_DEFEATED, VICTORY,
         GOODIE_READY, POWER_UP, POWER_DOWN, SMASH, BIG_COIN,
     }
@@ -120,10 +120,6 @@ object Synth {
         Sfx.GRAVITY -> Buffer(0.6).apply {
             tone(0.0, 0.6, 0.5, { t -> 300.0 + 500.0 * t + 80.0 * sin(t * 50) }, ::triangle, decay = 0.5)
             tone(0.0, 0.6, 0.25, { t -> 600.0 + 1000.0 * t }, { square(it, 0.5) }, decay = 0.3)
-        }.toPcm()
-        Sfx.SHAFT -> Buffer(0.8).apply {
-            noise(0.0, 0.8, 0.6, 0.05, seed = 3, decay = 0.8)
-            tone(0.0, 0.8, 0.35, { t -> 120.0 + 400.0 * t }, ::saw, decay = 0.6)
         }.toPcm()
         Sfx.BOSS_APPEAR -> Buffer(1.6).apply {
             tone(0.0, 1.6, 0.6, { t -> 55.0 + 6.0 * sin(t * 18) }, ::saw, attack = 0.2, decay = 1.6)

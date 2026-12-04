@@ -16,7 +16,6 @@ Sammle Münzen (je +25 Punkte). Der Rekord wird lokal gespeichert.
 | Lila (mit ‹ ›) | Wand | kehrt die Laufrichtung um, kostet kein Leben |
 
 | Gelb (⇅) | Schwerkraft-Portal | danach läuft man kopfüber an der Decke, das nächste Portal dreht zurück |
-| Türkis (↑ / ↓) | Schacht-Tor | ca. 5 Sekunden senkrecht: die Wand hoch bzw. runter, Tippen stößt von der Wand ab |
 | Schwarzes Loch im Boden | Abgrund | drüberspringen (wer hineinfällt, verliert ein Leben) |
 | Violett-goldene Münze „10“ | 10er-Münze | zählt 10 Münzen; hängt hoch – nur mit perfektem Doppelsprung erreichbar |
 | Dunkler Gang an der Decke | Versteckte Höhle | erscheint nur beim **Fliegen**: hineinfliegen und viele Münzen einsammeln |
@@ -51,17 +50,25 @@ Ein noch nicht ausgelöstes Goodie bleibt bei einem Zusammenstoß erhalten und w
 | 6 Klotzland | alles aus Würfeln: Stufenhügel, eckige Sonne, Gras- und Erdblöcke | der Klotz-Golem |
 | 7 Sturm-Insel | Abendhimmel, violette Sturmwand mit Blitzen, Kisten am Fallschirm | das Sturmauge |
 | 8 Kronen-Arena | Burgtürme mit Fahnen, Zuschauertribüne, Steinboden | der Turmriese |
+| 9 Blocksturz | Spielfeld-Gitter, bunte Blockformen stapeln sich, eine fällt | der Block-Turm |
+| 10 Palmen-Metropole | Sonnenuntergang, Hochhäuser, Neonschilder, Palmen, Straße mit Lichtspuren | der Kampfhubschrauber |
+| 11 Kartrennbahn | Tribüne, Zielflaggen-Banner, Reifenstapel, Asphalt mit Randstein | das Turbo-Kart |
+| 12 Ententeich | Teich mit Schilf, Seerosen und Gummienten, Holzsteg | die Riesen-Gummiente |
+| 13 Dorfsportplatz | Flutlichtmasten, Vereinsheim, Werbebanden, Rasen mit Linien | der Flutlicht-Roboter |
+| 14 Meisterstadion | Stadion mit roten Lichtbändern, Fanblöcke mit rot-weißen Fahnen, Feuerwerk | der Meister-Pokal |
+| 15 Brainrot-Chaos | wechselnde Farben, Glupschaugen-Wolken, tanzende Pylonen, Glitch | der Brainrot-König |
 
-Die Welten 6–8 sind eigene Designs im Stil bekannter Spiele-Genres (Block-Welt, Battle-Royale-Insel,
-Burg-Arena). Sie verwenden bewusst keine Namen, Figuren oder Grafiken fremder Spiele – das wäre eine
-Markenverletzung und würde im Play Store abgelehnt.
+Die Welten 6–15 sind eigene Designs im Stil bekannter Spiele, Vereine und Internet-Trends. Sie verwenden
+bewusst keine Namen, Figuren, Logos oder Grafiken anderer – das wäre eine Markenverletzung und würde im
+Play Store abgelehnt. (Name/Logo eines Vereins nur mit dessen Erlaubnis.)
 
 Jede Welt hat Level 1–10 und danach ihren Endgegner. **Alle Welten sind gleich schwer**: gleiche Hindernisse,
 gleiche Effekte, gleiche Boss-Angriffe, nur das Aussehen ist anders. Die Signalfarben (orange, blau, cyan, lila,
 gelb, türkis, rote/grüne Kugeln) sind überall gleich. Nach einem Sieg geht es in der nächsten Welt weiter.
-Münzen, Leben, Punkte und Goodie werden mitgenommen. Nach Welt 8 ist das Spiel gewonnen.
+Münzen, Leben, Punkte und Goodie werden mitgenommen. Nach Welt 15 ist das Spiel gewonnen.
 
-Im Menü lassen sich erreichte Welten direkt starten. **In der Debug-APK sind alle Welten freigeschaltet**
+Auf dem Startbildschirm startet ein Tipp **kein** Spiel: Man wählt eine Welt aus dem Raster (3 Reihen à 5)
+oder setzt ein gespeichertes Spiel über „Weiterspielen“ fort. Erreichte Welten lassen sich direkt starten. **In der Debug-APK sind alle Welten freigeschaltet**
 (zum Ausprobieren), in der Store-Version nur die bereits erreichten.
 
 ### Pause, Highscores und Spielende
@@ -84,9 +91,9 @@ Der Shop hat drei Abteilungen:
 
 | Abteilung | Artikel | Gilt |
 |---|---|---|
-| **Skins** | Neon-Würfel (gratis), Grüne Tasse 60, Erdwürfel 90, Kürbis 120, Roboter 150, Diamant 250 | einmal kaufen, jederzeit wählbar |
-| **Schweife** | Neon-Schatten (gratis), Blau 50, Sterne 80, Feuer 100, Herzen 120, Alle Farben 180 | einmal kaufen, jederzeit wählbar |
-| **Extras** | Schnelligkeit 30 (15 % schneller), Mini 40 (kleiner, gleiche Sprungkraft), +2 Leben 40, Start-Goodie 35, Doppelte Münzen 50 | die nächsten **4 Spiele**, nochmal kaufen verlängert |
+| **Skins** (21) | Neon-Würfel (gratis), Grüne Tasse, Erdwürfel, Kürbis, Roboter, Diamant, Fußball, Basketball, Pizzastück, Donut, Katze, Panda, Alien, Gespenst, Ninja, Astronaut, Melone, Erdbeere, Spielwürfel, Frosch, Pinguin | einmal kaufen, jederzeit wählbar |
+| **Schweife** (21) | Neon-Schatten (gratis), Blau, Sterne, Feuer, Herzen, Alle Farben, Goldstaub, Seifenblasen, Blitz, Schnee, Herbstlaub, Musiknoten, Pixel, Rauch, Konfetti, Laser, Lila Flamme, Eiskristalle, Punkte, Funken, Rot-Weiß | einmal kaufen, jederzeit wählbar |
+| **Extras** (8) | Schnelligkeit, Mini, +2 Leben, Start-Goodie, Doppelte Münzen, **Dreifachsprung**, **Startschild** (8 s unverwundbar beim Start und nach jedem Neustart), **Glücksklee** (10er-Münzen 3× so oft) | die nächsten **4 Spiele**, nochmal kaufen verlängert |
 
 Ein „Spiel“ beginnt bei einem neuen Start (nicht beim Weiterspielen am Speicherpunkt oder in der nächsten Welt).
 Aktive Extras werden im Spiel oben links als kleine Symbole angezeigt. Der Schweif folgt der echten Flugbahn
@@ -141,18 +148,18 @@ Alle ca. 220 Punkte steigt das Level (maximal 10). Mit jedem Level wird es schne
 | 1 | einzelne Blöcke mit Münzbögen, Doppelblöcke, Pfeiler von oben |
 | 2 | schwebende Balken, blaue Pfeiler zum Draufspringen, lila Wand (Richtungswechsel) |
 | 3 | orange Türme (Doppelsprung), gelbes Schwerkraft-Portal |
-| 4 | Treppe aus drei Blöcken, Schacht nach oben und nach unten |
+| 4 | Treppe aus drei Blöcken |
 | 5 | Balken mit Block dahinter, Block unter hängendem Pfeiler |
 | 6 | blaue Treppe, breite hohe Blöcke |
 | 7 | Block mit hängendem Pfeiler dahinter, blauer Pfeiler mit hängendem darüber |
 | 8 | Block gefolgt von einem Turm |
 | nach 10 | Endboss |
 
-Richtungswechsel (links/rechts, oben/unten, Schacht) kommen ab Level 2 regelmäßig: rund 20 pro Spiel,
-die drei Arten etwa gleich oft und selten dieselbe Art zweimal hintereinander.
+Richtungswechsel (links/rechts und Schwerkraft oben/unten) kommen ab Level 2 regelmäßig, beide Arten etwa
+gleich oft und selten dieselbe Art zweimal hintereinander. Die Hindernisse stehen eng beieinander.
 
 `FairnessTest` prüft mit einer vollständigen Suche über alle Eingaben, dass jedes Muster und jede Zweier-Kombination
-auch bei Höchsttempo und kleinstem Abstand schaffbar ist. Das gilt auch im Schacht und für alle Angriffsfolgen des Endbosses.
+auch bei Höchsttempo und kleinstem Abstand schaffbar ist. Das gilt auch für alle Angriffsfolgen der Endbosse in allen Welten.
 
 ## Projektaufbau
 

@@ -107,6 +107,7 @@ fun DrawScope.drawSkin(skin: Skin, tl: Offset, s: Float, t: Float) {
             val sp = (t * 2f) % 1f
             drawCircle(Color.White.copy(alpha = 1f - sp), s * 0.06f * (1f + sp), Offset(tl.x + s * 0.72f, tl.y + s * 0.22f))
         }
+        else -> drawSkinMore(skin, tl, s, t)
     }
 }
 
@@ -158,6 +159,7 @@ fun DrawScope.drawTrail(trail: Trail, points: List<Offset>, s: Float, t: Float) 
             val f = fade(i)
             drawSmallHeart(points[i] + Offset(0f, sin(t * 4f + i) * s * 0.2f), s * 0.25f * f, Color(0xFFFF5C9A).copy(alpha = f))
         }
+        else -> drawTrailMore(trail, points, s, t)
     }
 }
 
@@ -213,6 +215,27 @@ fun DrawScope.drawExtraIcon(e: Extra, c: Offset, r: Float) {
             drawRect(Color(0xFFD08CFF), c - Offset(r * 0.9f, r * 0.6f), Size(r * 1.8f, r * 0.35f))
             drawCircle(Color(0xFFFFE14A), r * 0.22f, c - Offset(r * 0.25f, r * 0.75f))
             drawCircle(Color(0xFFFFE14A), r * 0.22f, c - Offset(-r * 0.25f, r * 0.75f))
+        }
+        Extra.TRIPLE_JUMP -> for (k in 0..2) {
+            val y = c.y + r * 0.7f - k * r * 0.65f
+            drawLine(Cyan, Offset(c.x - r * 0.5f, y), Offset(c.x, y - r * 0.4f), strokeWidth = r * 0.16f, cap = StrokeCap.Round)
+            drawLine(Cyan, Offset(c.x, y - r * 0.4f), Offset(c.x + r * 0.5f, y), strokeWidth = r * 0.16f, cap = StrokeCap.Round)
+        }
+        Extra.START_SHIELD -> {
+            val shield = Path().apply {
+                moveTo(c.x, c.y - r); lineTo(c.x + r * 0.8f, c.y - r * 0.6f)
+                quadraticTo(c.x + r * 0.75f, c.y + r * 0.55f, c.x, c.y + r)
+                quadraticTo(c.x - r * 0.75f, c.y + r * 0.55f, c.x - r * 0.8f, c.y - r * 0.6f); close()
+            }
+            drawPath(shield, Color(0xFFFF2BD6))
+            drawPath(Path().apply { moveTo(c.x - r * 0.25f, c.y - r * 0.35f); lineTo(c.x + r * 0.35f, c.y); lineTo(c.x - r * 0.25f, c.y + r * 0.35f); close() }, Color.White)
+        }
+        Extra.LUCKY -> {
+            drawLine(Color(0xFF2A9A4A), c, c + Offset(r * 0.3f, r * 0.95f), strokeWidth = r * 0.12f)
+            for (k in 0 until 4) {
+                val a = k * PI.toFloat() / 2f + PI.toFloat() / 4f
+                drawCircle(Color(0xFF3DFF8B), r * 0.38f, c + Offset(cos(a), sin(a)) * (r * 0.38f))
+            }
         }
         Extra.DOUBLE_COINS -> {
             for ((dx, a) in listOf(-0.3f to 0.6f, 0.3f to 1f)) {

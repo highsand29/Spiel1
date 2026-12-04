@@ -355,44 +355,6 @@ class GameWorldTest {
         assertFalse(w.gravityFlipped)
     }
 
-    // ---------- Schacht ----------
-
-    @Test fun shaftGateStartsVerticalSectionThatEndsAutomatically() {
-        val w = playing()
-        w.setViewport(2000f, 1000f)
-        w.placeObstacleForTest(Obstacle.gate(PLAYER_X + 0.3f, GameWorld.Kind.SHAFT_UP))
-        var frames = 0
-        while (Event.SHAFT_ENTER !in w.events) {
-            assertFalse(w.update(dt))
-            assertTrue(++frames < 60)
-        }
-        assertEquals(GameWorld.Mode.SHAFT_UP, w.mode)
-        assertEquals(GameWorld.SHAFT_VIEW, w.lookAhead, 1e-6f)
-        assertTrue("im Schacht etwas langsamer", w.effectiveSpeed < w.speed)
-        val start = w.distance
-        var exited = false
-        while (w.distance < start + GameWorld.SHAFT_LENGTH + 1f) {
-            w.obstacles.clear() // hier geht es nur um den Ablauf, nicht ums Ausweichen
-            w.update(dt)
-            if (Event.SHAFT_EXIT in w.events) exited = true
-            w.events.clear()
-        }
-        assertTrue(exited)
-        assertEquals(GameWorld.Mode.RUN, w.mode)
-    }
-
-    @Test fun onlyShaftPatternsSpawnInsideShaft() {
-        val w = GameWorld(Random(9)).apply { setViewport(2000f, 1000f); start() }
-        w.setDistanceForTest(6 * GameWorld.LEVEL_DISTANCE)
-        w.placeObstacleForTest(Obstacle.gate(PLAYER_X + 0.2f, GameWorld.Kind.SHAFT_DOWN))
-        while (w.mode == GameWorld.Mode.RUN) w.update(dt)
-        val allowed = setOf(GameWorld.Kind.BLOCK, GameWorld.Kind.BAR, GameWorld.Kind.HANGING, GameWorld.Kind.PLATFORM, GameWorld.Kind.PIT)
-        repeat(60 * 5) {
-            if (w.mode != GameWorld.Mode.SHAFT_DOWN || w.phase != Phase.PLAYING) return@repeat
-            w.update(dt)
-            assertTrue(w.obstacles.filter { it.x > PLAYER_X }.all { it.kind in allowed || it.used })
-        }
-    }
 
     // ---------- Endboss ----------
 
@@ -489,7 +451,7 @@ class GameWorldTest {
         while (w.boss == null) {
             w.obstacles.removeAll { !it.isTrigger }
             w.update(dt)
-            for (e in w.events) if (e == Event.REVERSE || e == Event.GRAVITY || e == Event.SHAFT_ENTER) counts.merge(e, 1, Int::plus)
+            for (e in w.events) if (e == Event.REVERSE || e == Event.GRAVITY) counts.merge(e, 1, Int::plus)
             w.events.clear()
         }
         return counts
@@ -502,7 +464,6 @@ class GameWorldTest {
             assertTrue("insgesamt: $c", c.values.sum() >= 15)
             assertTrue("links/rechts: $c", (c[Event.REVERSE] ?: 0) >= 4)
             assertTrue("Schwerkraft oben/unten: $c", (c[Event.GRAVITY] ?: 0) >= 4)
-            assertTrue("Schacht hoch/runter: $c", (c[Event.SHAFT_ENTER] ?: 0) >= 3)
         }
     }
 
@@ -1085,5 +1046,55 @@ class GameWorldTest {
             repeat(60) { w.update(dt); w.obstacles.firstOrNull()?.let { ys += it.curTop } }
             assertTrue("$shot bewegt sich: ${ys.max() - ys.min()}", ys.max() - ys.min() > 0.1f)
         }
+    }
+
+    // ---------- Neue Shop-Extras ----------
+
+    @Test fun tripleJumpAllowsAThirdJump() {
+        val normal = playing()
+        assertTrue(normal.pressJump()); assertTrue(normal.pressJump()); assertFalse(normal.pressJump())
+        val triple = withExtras(Extra.TRIPLE_JUMP)
+        assertTrue(triple.pressJump()); assertTrue(triple.pressJump()); assertTrue(triple.pressJump())
+        assertFalse(triple.pressJump())
+    }
+
+    @Test fun startShieldProtectsAtStartAndAfterRespawn() {
+        val w = withExtras(Extra.START_SHIELD)
+        assertTrue(w.isShielded)
+        w.placeObstacleForTest(Obstacle.block(PLAYER_X + 0.2f, 0.06f, 0.2f))
+        repeat(60) { assertFalse(w.update(dt)) }
+        repeat((60 * GameWorld.START_SHIELD_TIME).toInt()) { w.placeObstacleForTest(Obstacle.block(1000f, 0.1f, 0.1f)); w.update(dt) }
+        assertFalse("Schild läuft nach ${GameWorld.START_SHIELD_TIME} s ab", w.isShielded)
+        w.crash(); w.waitAndTap()
+        assertTrue("nach Neustart am Speicherpunkt wieder geschützt", w.isShielded)
+    }
+
+    @Test fun luckyMakesBigCoinsMoreCommon() {
+        fun bigCoins(extras: Set<Extra>): Int {
+            var n = 0
+            for (seed in 1..40) {
+                val w = GameWorld(Random(seed)).apply { setViewport(2000f, 1000f); effects = false; nextGameExtras = extras; start() }
+                w.setExtrasForTest(extras)
+                w.placePatternsForTest(List(10) { GameWorld.Pattern.TALL }, GameWorld.MAX_LEVEL)
+                n += w.coinList.count { it.value > 1 }
+            }
+            return n
+        }
+        val normal = bigCoins(emptySet())
+        val lucky = bigCoins(setOf(Extra.LUCKY))
+        assertTrue("normal $normal, Glücksklee $lucky", lucky > normal * 2)
+    }
+
+    @Test fun shopHasEnoughItems() {
+        assertEquals(21, Skin.entries.size)
+        assertEquals(21, Trail.entries.size)
+        assertEquals(8, Extra.entries.size)
+    }
+
+    @Test fun fifteenWorldsWithOwnLookAndBoss() {
+        assertEquals(15, GameWorld.WORLD_COUNT)
+        assertEquals(GameWorld.WORLD_COUNT, WorldTheme.entries.size)
+        assertEquals(WorldTheme.entries.size, WorldTheme.entries.map { it.title }.toSet().size)
+        assertEquals(WorldTheme.entries.size, WorldTheme.entries.map { it.bossName }.toSet().size)
     }
 }

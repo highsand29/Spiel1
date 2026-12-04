@@ -53,22 +53,5 @@ class ViewTransformTest {
         assertTrue("Spieler steht rechts", vt.toScreen(PLAYER_X, 0.5f).x > w / 2)
     }
 
-    @Test fun shaftUpLogicalUpIsScreenLeft() {
-        val g = world { it.placeObstacleForTest(GameWorld.Obstacle.gate(PLAYER_X + 0.2f, GameWorld.Kind.SHAFT_UP)) }
-        settle(g)
-        assertEquals(1f, g.shaftBlend, 1e-6f)
-        roundTrip(g)
-        val vt = ViewTransform(g, w, h)
-        assertTrue(vt.toScreen(PLAYER_X, 0.3f).x < vt.toScreen(PLAYER_X, 0.7f).x)
-        // Finger weiter links = höher (kleineres logisches y)
-        assertTrue(vt.toLogicalY(Offset(300f, 500f)) < vt.toLogicalY(Offset(1200f, 500f)))
-    }
 
-    @Test fun shaftDownLogicalUpIsScreenRight() {
-        val g = world { it.placeObstacleForTest(GameWorld.Obstacle.gate(PLAYER_X + 0.2f, GameWorld.Kind.SHAFT_DOWN)) }
-        settle(g)
-        roundTrip(g)
-        val vt = ViewTransform(g, w, h)
-        assertTrue(vt.toScreen(PLAYER_X, 0.3f).x > vt.toScreen(PLAYER_X, 0.7f).x)
-    }
 }

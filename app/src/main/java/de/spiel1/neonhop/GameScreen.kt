@@ -83,7 +83,6 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.PI
-import de.spiel1.neonhop.GameWorld.Mode
 import de.spiel1.neonhop.GameWorld.Companion.FLIP_SUM
 
 private val Background = Color(0xFF07021A)
@@ -256,7 +255,7 @@ fun GameScreen(
                         // neues Spiel: jedes Extra verbraucht eines seiner Spiele
                         Event.NEW_GAME -> updateProfile(profile.consumeGame())
                         Event.CHECKPOINT, Event.EXTRA_LIFE -> save()
-                        Event.REVERSE, Event.GRAVITY, Event.SHAFT_ENTER, Event.BOSS_HIT ->
+                        Event.REVERSE, Event.GRAVITY, Event.BOSS_HIT ->
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         else -> Unit
                     }
@@ -284,9 +283,9 @@ fun GameScreen(
                     ViewTransform(world, size.width.toFloat(), size.height.toFloat()).toLogicalY(pos)
                 awaitEachGesture {
                     val down = awaitFirstDown()
-                    val run = savedRun
-                    if (world.phase == Phase.MENU && run != null) world.resumeRun(run)
-                    else world.touchDown(fingerHeight(down.position))
+                    // Auf dem Startbildschirm startet ein Tipp nichts – gespielt wird nur über die Welt-Felder
+                    if (world.phase == Phase.MENU) return@awaitEachGesture
+                    world.touchDown(fingerHeight(down.position))
                     // Finger verfolgen (beim Fliegen steuert seine Höhe den Spieler)
                     while (true) {
                         val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
@@ -320,12 +319,8 @@ fun GameScreen(
                 sound?.muted = muted
                 prefs.edit().putBoolean(KEY_MUTED, muted).apply()
             },
-            onNewGame = {
-                storeRun(prefs, null)
-                savedRun = null
-                world.start()
-            },
             onOpenShop = { shopOpen = true },
+            onContinue = { savedRun?.let { world.resumeRun(it) } },
             wallet = profile.coins,
             highscores = highscores,
             lastRank = lastRank,
@@ -357,7 +352,6 @@ private fun sfxFor(e: Event): Synth.Sfx? = when (e) {
     Event.EXTRA_LIFE -> Synth.Sfx.EXTRA_LIFE
     Event.REVERSE -> Synth.Sfx.REVERSE
     Event.GRAVITY -> Synth.Sfx.GRAVITY
-    Event.SHAFT_ENTER, Event.SHAFT_EXIT -> Synth.Sfx.SHAFT
     Event.BOSS_APPEAR -> Synth.Sfx.BOSS_APPEAR
     Event.BOSS_SHOT -> Synth.Sfx.BOSS_SHOT
     Event.BOSS_HIT -> Synth.Sfx.BOSS_HIT
@@ -425,7 +419,7 @@ private fun Overlay(
     onSelectWorld: (Int) -> Unit,
     muted: Boolean,
     onToggleMute: () -> Unit,
-    onNewGame: () -> Unit,
+    onContinue: () -> Unit,
     onOpenShop: () -> Unit,
     wallet: Int,
     highscores: Highscores,
@@ -483,53 +477,67 @@ private fun Overlay(
         }
 
         when (hud.phase) {
-            Phase.MENU -> CenterText(
-                title = "NEON HOP",
-                lines = listOf(
-                    "Tippen = Springen · Halten = höher · 2× = Doppelsprung",
-                    "Orange: Doppelsprung · Blau: draufspringen · Lila/Gelb/Türkis: Richtungswechsel",
-                    "${GameWorld.COINS_PER_LIFE} Münzen = 1 Leben · ${GameWorld.COINS_PER_GOODIE} Münzen = 1 Goodie (Taste links unten)",
-                    "",
-                    if (savedRun != null) "Tippe, um weiterzuspielen" else "Tippe, um zu starten",
-                ),
-                footer = when {
-                    savedRun != null -> "${WorldTheme.of(savedRun.world).title} · Level ${1 + (savedRun.checkpointDistance / GameWorld.LEVEL_DISTANCE).toInt()} · " +
-                        "${savedRun.lives} Leben · ${savedRun.coins} Münzen"
-                    best > 0 -> "Rekord: $best"
-                    else -> null
-                },
+            Phase.MENU -> Column(
+                Modifier.fillMaxSize().padding(top = 40.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
+                Text("NEON HOP", color = Cyan, fontSize = 40.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                Text(
+                    "Tippen = Springen · Halten = höher · 2× = Doppelsprung · ${GameWorld.COINS_PER_GOODIE} Münzen = 1 Goodie",
+                    color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center,
+                )
                 Spacer(Modifier.height(8.dp))
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (savedRun != null) {
-                        OutlinedButton(
-                            onClick = onNewGame,
-                            border = BorderStroke(1.dp, Magenta),
-                            colors = ButtonDefaults.outlinedButtonColors(containerColor = Background.copy(alpha = 0.85f), contentColor = Magenta),
-                        ) { Text("Neues Spiel", fontFamily = FontFamily.Monospace, fontSize = 13.sp) }
+                if (savedRun != null) {
+                    // Gespeichertes Spiel fortsetzen
+                    OutlinedButton(
+                        onClick = onContinue,
+                        border = BorderStroke(2.dp, Cyan),
+                        colors = ButtonDefaults.outlinedButtonColors(containerColor = Cyan.copy(alpha = 0.2f), contentColor = Cyan),
+                        modifier = Modifier.height(38.dp),
+                    ) {
+                        Text(
+                            "▶ Weiterspielen: ${WorldTheme.of(savedRun.world).title} · Level ${1 + (savedRun.checkpointDistance / GameWorld.LEVEL_DISTANCE).toInt()} · ${savedRun.lives} Leben",
+                            fontFamily = FontFamily.Monospace, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        )
                     }
-                    // Welten-Auswahl (gesperrte Welten ausgegraut)
-                    if (worldsUnlocked > 1) {
-                        for (w in 0 until GameWorld.WORLD_COUNT) {
+                    Spacer(Modifier.height(6.dp))
+                }
+                Text(
+                    if (savedRun != null) "… oder neue Welt wählen:" else "Wähle eine Welt:",
+                    color = Gold, fontSize = 14.sp, fontFamily = FontFamily.Monospace,
+                )
+                Spacer(Modifier.height(4.dp))
+                // Welten-Raster: 3 Reihen à 5 Felder; gesperrte Welten ausgegraut
+                for (row in 0 until (GameWorld.WORLD_COUNT + 4) / 5) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 2.dp)) {
+                        for (col in 0 until 5) {
+                            val w = row * 5 + col
+                            if (w >= GameWorld.WORLD_COUNT) break
                             val theme = WorldTheme.of(w)
                             val open = w < worldsUnlocked
                             OutlinedButton(
                                 onClick = { if (open) onSelectWorld(w) },
                                 enabled = open,
-                                border = BorderStroke(1.dp, if (open) theme.block else Color.Gray),
+                                border = BorderStroke(1.5.dp, if (open) theme.block else Color.Gray.copy(alpha = 0.5f)),
                                 colors = ButtonDefaults.outlinedButtonColors(
                                     containerColor = Background.copy(alpha = 0.85f),
                                     contentColor = theme.block,
                                     disabledContainerColor = Background.copy(alpha = 0.6f),
+                                    disabledContentColor = Color.Gray,
                                 ),
-                            ) { Text(theme.title, fontFamily = FontFamily.Monospace, fontSize = 13.sp) }
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
+                                modifier = Modifier.width(132.dp).height(34.dp),
+                            ) {
+                                Text(
+                                    "${w + 1} ${if (open) theme.title else "???"}",
+                                    fontFamily = FontFamily.Monospace, fontSize = 11.sp, maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
+                if (best > 0) Text("Rekord: $best", color = Gold.copy(alpha = 0.8f), fontSize = 13.sp, fontFamily = FontFamily.Monospace)
             }
             Phase.PAUSED -> PauseScreen(hud, wallet, highscores, onResume, onOpenShop, onAbort)
             Phase.CRASHED -> CenterText(
@@ -1257,22 +1265,35 @@ private fun DrawScope.drawWorld(world: GameWorld, stars: List<Triple<Float, Floa
     val u = size.height // 1 Einheit = Bildschirmhöhe
     val t = world.time
     val vt = ViewTransform(world, size.width, size.height)
-    val blend = vt.blend
     val theme = WorldTheme.of(world.world)
 
     // ---- Hintergrund (bei Schwerkraft-Umkehr senkrecht gespiegelt, mit kurzer Klapp-Animation) ----
     drawRect(theme.skyTop)
-    if (blend < 1f) {
-        scale(1f, world.gravityAnim, pivot = Offset(0f, FLIP_SUM / 2 * u)) {
-            drawThemeLandscape(theme, stars, u, t, world.scroll, alpha = 1f - blend)
-        }
+    scale(1f, world.gravityAnim, pivot = Offset(0f, FLIP_SUM / 2 * u)) {
+        drawThemeLandscape(theme, stars, u, t, world.scroll, alpha = 1f)
     }
-    if (blend > 0f) drawShaftBackground(world, theme, stars, u, alpha = blend)
 
-    // ---- Spielwelt in logischen Koordinaten; Lage (Spiegelung, Drehung) macht die Transformation ----
-    withTransform({ vt.applyTo(this) }) {
-        drawWorldObjects(world, theme, u, t, blend, skin, trail)
+    // Dunst über dem Horizont (Tiefe)
+    val horizon = (if (world.gravityFlipped) GameWorld.FLIP_SUM - GROUND_Y else GROUND_Y) * u
+    drawRect(
+        Brush.verticalGradient(listOf(Color.Transparent, theme.skyBottom.copy(alpha = 0.35f), Color.Transparent), startY = horizon - 0.18f * u, endY = horizon + 0.04f * u),
+        Offset(0f, horizon - 0.18f * u), Size(size.width, 0.22f * u),
+    )
+
+    // ---- Spielwelt in logischen Koordinaten; Lage (Spiegelung) macht die Transformation ----
+    val shakeX = sin(t * 83f) * world.shake * 0.015f * u
+    val shakeY = cos(t * 67f) * world.shake * 0.012f * u
+    withTransform({ translate(shakeX, shakeY); vt.applyTo(this) }) {
+        drawWorldObjects(world, theme, u, t, skin, trail)
     }
+
+    // leichte Abdunklung am Bildrand (Vignette)
+    drawRect(
+        Brush.radialGradient(
+            listOf(Color.Transparent, Color.Black.copy(alpha = 0.35f)),
+            center = Offset(size.width / 2, size.height / 2), radius = size.width * 0.75f,
+        ),
+    )
 
     // Kurzes rotes Aufblitzen beim Tod
     if (world.deathFlash > 0f) drawRect(Magenta.copy(alpha = 0.35f * world.deathFlash))
@@ -1294,34 +1315,13 @@ private fun DrawScope.drawWorld(world: GameWorld, stars: List<Triple<Float, Floa
 private fun smoothstep(x: Float) = x * x * (3f - 2f * x)
 private fun posMod(v: Float, m: Float) = ((v % m) + m) % m
 
-/** Hintergrund im Schacht: dunkler Tunnel mit vorbeiziehenden Leuchtstreifen. */
-private fun DrawScope.drawShaftBackground(world: GameWorld, theme: WorldTheme, stars: List<Triple<Float, Float, Float>>, u: Float, alpha: Float) {
-    val dir = if (world.shaftDirection == Mode.SHAFT_UP) 1f else -1f // beim Hochlaufen ziehen Streifen nach unten
-    val Teal = theme.shaft
-    drawRect(Brush.horizontalGradient(listOf(theme.skyTop, theme.skyBottom, theme.skyTop)), alpha = alpha)
-    for ((starX, sy, depth) in stars) {
-        val y = posMod(sy * size.height + dir * world.scroll * u * (0.1f + depth * 0.3f), size.height)
-        drawLine(
-            Teal.copy(alpha = 0.15f * depth * alpha), Offset(starX * size.width, y), Offset(starX * size.width, y + 0.04f * u * (1 + depth)),
-            strokeWidth = 1f + depth * 2f,
-        )
-    }
-    val spacing = 0.2f * u
-    var y = posMod(dir * world.scroll * u, spacing) - spacing
-    while (y < size.height + spacing) {
-        drawLine(Teal.copy(alpha = 0.08f * alpha), Offset(0f, y), Offset(size.width, y), strokeWidth = 2f)
-        y += spacing
-    }
-}
-
 /** Alles, was sich bewegt – in logischen Koordinaten (wird von [drawWorld] passend transformiert). */
-private fun DrawScope.drawWorldObjects(world: GameWorld, theme: WorldTheme, u: Float, t: Float, shaftBlend: Float, skin: Skin, trail: Trail) {
+private fun DrawScope.drawWorldObjects(world: GameWorld, theme: WorldTheme, u: Float, t: Float, skin: Skin, trail: Trail) {
     val left = -3f * u
     val right = (world.viewWidth + 3f) * u
     val groundTop = GROUND_Y * u
     // Wand-Körper im Schacht (im normalen Lauf zeichnet der Hintergrund den Boden)
-    if (shaftBlend > 0f) drawRect(theme.ground.copy(alpha = shaftBlend), Offset(left, groundTop), Size(right - left, 0.8f * u))
-    glowLine(if (shaftBlend > 0.5f) theme.shaft else theme.accent, Offset(left, groundTop), Offset(right, groundTop))
+    glowLine(theme.accent, Offset(left, groundTop), Offset(right, groundTop))
 
     // Abgründe: schwarzes Loch im Boden mit leuchtenden Kanten (überdeckt die Bodenlinie)
     for (o in world.obstacles) {
@@ -1417,7 +1417,11 @@ private fun DrawScope.drawWorldObjects(world: GameWorld, theme: WorldTheme, u: F
         }
         val squash = 0.25f + 0.75f * abs(cos(t * 4f + g.x * 7f))
         drawCircle(Gold.copy(alpha = 0.22f), r * 2.2f, c)
-        drawOval(Gold, Offset(c.x - r * squash, c.y - r), Size(2 * r * squash, 2 * r))
+        // metallischer Glanz: Licht von links oben
+        drawOval(
+            Brush.radialGradient(listOf(Color(0xFFFFF6C0), Gold, Color(0xFFB8860B)), center = c - Offset(r * 0.35f * squash, r * 0.35f), radius = r * 1.4f),
+            Offset(c.x - r * squash, c.y - r), Size(2 * r * squash, 2 * r),
+        )
         drawOval(Color(0xFFC79A00), Offset(c.x - r * squash * 0.55f, c.y - r * 0.55f), Size(2 * r * squash * 0.55f, 2 * r * 0.55f), style = Stroke(2f))
     }
 
@@ -1428,15 +1432,11 @@ private fun DrawScope.drawWorldObjects(world: GameWorld, theme: WorldTheme, u: F
         when (o.kind) {
             Kind.REVERSE -> drawReverseWall(tl, sz, t, o.used)
             Kind.GRAVITY -> drawGate(tl, sz, t, o.used, Gold, arrowsUp = true, arrowsDown = true)
-            Kind.SHAFT_UP -> drawGate(tl, sz, t, o.used, Teal, arrowsUp = true, arrowsDown = false)
-            Kind.SHAFT_DOWN -> drawGate(tl, sz, t, o.used, Teal, arrowsUp = false, arrowsDown = true)
             Kind.SHOT -> drawShot(o, u, t)
             Kind.ORB -> drawOrb(Offset(o.x * u, o.curTop * u), sz, Green, t, trail = false)
             Kind.PIT, Kind.CAVE -> Unit // schon oben gezeichnet
             Kind.PLATFORM -> {
-                drawRoundRect(Blue.copy(alpha = 0.18f), tl - Offset(6f, 6f), Size(sz.width + 12f, sz.height + 12f), CornerRadius(10f))
-                drawRoundRect(Blue.copy(alpha = 0.35f), tl, sz, CornerRadius(6f))
-                drawRoundRect(Blue, tl, sz, CornerRadius(6f), style = Stroke(width = 4f))
+                drawSolid(tl, sz, Blue, standsOnGround = true, u = u)
                 glowLine(Color.White, tl, tl + Offset(sz.width, 0f))
             }
             else -> {
@@ -1445,9 +1445,7 @@ private fun DrawScope.drawWorldObjects(world: GameWorld, theme: WorldTheme, u: F
                     o.height > 0.22f -> Orange
                     else -> theme.block
                 }
-                drawRoundRect(color.copy(alpha = 0.18f), tl - Offset(6f, 6f), Size(sz.width + 12f, sz.height + 12f), CornerRadius(10f))
-                drawRoundRect(color.copy(alpha = 0.35f), tl, sz, CornerRadius(6f))
-                drawRoundRect(color, tl, sz, CornerRadius(6f), style = Stroke(width = 4f))
+                drawSolid(tl, sz, color, standsOnGround = o.kind == Kind.BLOCK, u = u)
                 if (o.kind == Kind.HANGING) {
                     val teeth = (sz.width / (0.03f * u)).toInt().coerceAtLeast(2)
                     val tw = sz.width / teeth
@@ -1480,8 +1478,10 @@ private fun DrawScope.drawWorldObjects(world: GameWorld, theme: WorldTheme, u: F
         val tl = Offset(PLAYER_X * u, world.playerY * u)
         val center = tl + Offset(ps / 2, ps / 2)
         // Goodie-Effekte; die letzten 2 Sekunden blinken sie als Warnung
-        val g = world.activeGoodie
-        val fading = world.goodieTime < 2f && ((t * 8).toInt() % 2 == 0)
+        // Startschild (Shop-Extra) sieht aus wie das Schild-Goodie
+        val g = world.activeGoodie ?: if (world.startShieldTime > 0f) GameWorld.Goodie.SHIELD else null
+        val left = if (world.activeGoodie != null) world.goodieTime else world.startShieldTime
+        val fading = left < 2f && ((t * 8).toInt() % 2 == 0)
         if (g != null && !fading) when (g) {
             GameWorld.Goodie.FLY -> {
                 val flap = sin(t * 22f) * 0.5f + 0.5f
@@ -1512,7 +1512,20 @@ private fun DrawScope.drawWorldObjects(world: GameWorld, theme: WorldTheme, u: F
         val cx = PLAYER_X + world.playerSize / 2
         val points = world.trail.drop(2).map { (d, y) -> Offset((cx - (world.distance - d)) * u, y * u) }
         drawTrail(trail, points, ps, t)
-        rotate(world.rotation, center) { drawSkin(skin, tl, ps, t) }
+        // Schatten am Boden: kleiner und blasser, je höher die Figur ist
+        val height = (GROUND_Y - (world.playerY + world.playerSize)).coerceAtLeast(0f)
+        val overPit = world.obstacles.any { it.kind == Kind.PIT && PLAYER_X + world.playerSize > it.x && PLAYER_X < it.x + it.width }
+        if (!overPit) {
+            val k = (1f - height * 2.2f).coerceIn(0.25f, 1f)
+            drawOval(Color.Black.copy(alpha = 0.4f * k), Offset(center.x - ps * 0.6f * k, GROUND_Y * u - ps * 0.08f), Size(ps * 1.2f * k, ps * 0.16f))
+        }
+        // Strecken beim schnellen Steigen/Fallen, Stauchen bei der Landung (Fußpunkt bleibt am Boden)
+        val stretch = (abs(world.playerVy) * 0.06f).coerceAtMost(0.15f) - world.landSquash * 0.28f
+        val sy = 1f + stretch
+        val sx = 1f - stretch * 0.6f
+        withTransform({ scale(sx, sy, Offset(center.x, tl.y + ps)) }) {
+            rotate(world.rotation, center) { drawSkin(skin, tl, ps, t) }
+        }
     }
 
     // Partikel
@@ -1599,6 +1612,32 @@ private fun DrawScope.drawOrb(tl: Offset, sz: Size, color: Color, t: Float, trai
     if (!trail) drawCircle(color, r * (1.4f + 0.4f * pulse), c, style = Stroke(3f))
 }
 
+
+/**
+ * Fester Körper mit Licht von oben: Verlauf hell → dunkel, Glanzkante oben, leuchtender Rand,
+ * und (wenn er auf dem Boden steht) ein weicher Kontaktschatten.
+ */
+private fun DrawScope.drawSolid(tl: Offset, sz: Size, color: Color, standsOnGround: Boolean, u: Float) {
+    if (standsOnGround) {
+        drawOval(Color.Black.copy(alpha = 0.45f), Offset(tl.x - sz.width * 0.15f, tl.y + sz.height - 0.012f * u), Size(sz.width * 1.3f, 0.024f * u))
+    }
+    drawRoundRect(color.copy(alpha = 0.16f), tl - Offset(6f, 6f), Size(sz.width + 12f, sz.height + 12f), CornerRadius(10f))
+    val top = lerpColor(color, Color.White, 0.25f)
+    val bottom = lerpColor(color, Color.Black, 0.55f)
+    val visibleTop = tl.y.coerceAtLeast(-2f * u)
+    drawRoundRect(
+        Brush.verticalGradient(listOf(top.copy(alpha = 0.75f), color.copy(alpha = 0.55f), bottom.copy(alpha = 0.75f)), startY = visibleTop, endY = tl.y + sz.height),
+        tl, sz, CornerRadius(6f),
+    )
+    // Glanzkante oben und dunklere Kante rechts (Licht kommt von links oben)
+    drawLine(Color.White.copy(alpha = 0.55f), tl + Offset(4f, 3f), tl + Offset(sz.width - 4f, 3f), strokeWidth = 3f)
+    drawLine(Color.Black.copy(alpha = 0.3f), tl + Offset(sz.width - 3f, 6f), tl + Offset(sz.width - 3f, sz.height - 3f), strokeWidth = 4f)
+    drawRoundRect(color, tl, sz, CornerRadius(6f), style = Stroke(width = 3f))
+}
+
+private fun lerpColor(a: Color, b: Color, f: Float) = Color(
+    a.red + (b.red - a.red) * f, a.green + (b.green - a.green) * f, a.blue + (b.blue - a.blue) * f, a.alpha,
+)
 
 /** Lila Wand über die ganze Höhe mit Pfeilen in beide Richtungen. */
 private fun DrawScope.drawReverseWall(tl: Offset, sz: Size, t: Float, used: Boolean) {

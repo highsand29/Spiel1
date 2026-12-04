@@ -4,6 +4,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import de.spiel1.neonhop.GameScreen
 import de.spiel1.neonhop.GameWorld
 import de.spiel1.neonhop.Profile
@@ -77,5 +80,20 @@ class ShopClickTest {
         compose.onNodeWithText("Wirklich abbrechen?").performClick()
         compose.mainClock.advanceTimeBy(300)
         org.junit.Assert.assertEquals(GameWorld.Phase.MENU, world.phase)
+    }
+
+    /** Tipp auf den Startbildschirm startet kein Spiel – nur die Welt-Felder. */
+    @Test fun tapOnStartScreenDoesNothingButWorldButtonStarts() {
+        compose.mainClock.autoAdvance = false
+        val world = GameWorld()
+        compose.setContent { GameScreen(world, enableSound = false, unlockAllWorlds = true) }
+        compose.mainClock.advanceTimeBy(300)
+        compose.onRoot().performTouchInput { click(center) }
+        compose.mainClock.advanceTimeBy(300)
+        org.junit.Assert.assertEquals(GameWorld.Phase.MENU, world.phase)
+        compose.onNodeWithText("3 Antarktis").performClick()
+        compose.mainClock.advanceTimeBy(300)
+        org.junit.Assert.assertEquals(GameWorld.Phase.PLAYING, world.phase)
+        org.junit.Assert.assertEquals(2, world.world)
     }
 }

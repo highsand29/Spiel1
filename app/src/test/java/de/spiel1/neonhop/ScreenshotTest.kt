@@ -92,26 +92,6 @@ class ScreenshotTest {
         w.update(1 / 60f)
     }
 
-    /** Schacht nach oben: man läuft die Wand hoch. */
-    @Test fun shaftUp() = shoot { w ->
-        w.start(); w.effects = false
-        w.placeObstacleForTest(GameWorld.Obstacle.gate(GameWorld.PLAYER_X + 0.15f, GameWorld.Kind.SHAFT_UP))
-        settle(w, 70)
-        w.obstacles += GameWorld.Obstacle.block(GameWorld.PLAYER_X + 0.35f, 0.07f, 0.12f)
-        w.obstacles += GameWorld.Obstacle.hanging(GameWorld.PLAYER_X + 0.7f, 0.15f, 0.16f)
-        w.pressJump(); settle(w, 8)
-    }
-
-    /** Schacht nach unten. */
-    @Test fun shaftDown() = shoot { w ->
-        w.start(); w.effects = false
-        w.placeObstacleForTest(GameWorld.Obstacle.gate(GameWorld.PLAYER_X + 0.15f, GameWorld.Kind.SHAFT_DOWN))
-        settle(w, 70)
-        w.obstacles += GameWorld.Obstacle.platform(GameWorld.PLAYER_X + 0.4f, 0.3f, 0.12f)
-        w.obstacles += GameWorld.Obstacle.bar(GameWorld.PLAYER_X + 0.85f, 0.3f)
-        w.update(1 / 60f)
-    }
-
     /** Bosskampf mit roten und grünen Kugeln. */
     @Test fun boss() = shoot { w ->
         w.start(); w.effects = false
@@ -181,6 +161,21 @@ class ScreenshotTest {
         settle(w, 24)
     }
 
+    @Test fun world9Blockfall() = worldRun(8)
+    @Test fun world10Metro() = worldRun(9)
+    @Test fun world11Kart() = worldRun(10)
+    @Test fun world12Pond() = worldRun(11)
+    @Test fun world13Village() = worldRun(12)
+    @Test fun world14Stadium() = worldRun(13)
+    @Test fun world15Brainrot() = worldRun(14)
+    @Test fun boss9Blockfall() = worldBoss(8)
+    @Test fun boss10Metro() = worldBoss(9)
+    @Test fun boss11Kart() = worldBoss(10)
+    @Test fun boss12Pond() = worldBoss(11)
+    @Test fun boss13Village() = worldBoss(12)
+    @Test fun boss14Stadium() = worldBoss(13)
+    @Test fun boss15Brainrot() = worldBoss(14)
+    @Test fun shopSkinsMore() = shoot(shop = true, tab = 0, profile = Profile(coins = 2000)) { }
     @Test fun boss2Jungle() = worldBoss(1)
     @Test fun boss3Ice() = worldBoss(2)
     @Test fun boss4Moon() = worldBoss(3)

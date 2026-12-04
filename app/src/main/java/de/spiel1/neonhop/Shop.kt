@@ -13,6 +13,21 @@ enum class Skin(val title: String, val price: Int) {
     PUMPKIN("Kürbis", 120),
     ROBOT("Roboter", 150),
     DIAMOND("Diamant", 250),
+    SOCCER("Fußball", 70),
+    BASKETBALL("Basketball", 70),
+    PIZZA("Pizzastück", 80),
+    DONUT("Donut", 80),
+    CAT("Katze", 110),
+    PANDA("Panda", 120),
+    ALIEN("Alien", 130),
+    GHOST("Gespenst", 130),
+    NINJA("Ninja", 160),
+    ASTRONAUT("Astronaut", 180),
+    WATERMELON("Melone", 90),
+    STRAWBERRY("Erdbeere", 90),
+    DICE("Spielwürfel", 100),
+    FROG("Frosch", 110),
+    PENGUIN("Pinguin", 140),
 }
 
 /** Schweif hinter der Spielfigur. Einmal gekauft, jederzeit wählbar. */
@@ -23,6 +38,21 @@ enum class Trail(val title: String, val price: Int) {
     FIRE("Feuer", 100),
     HEARTS("Herzen", 120),
     RAINBOW("Alle Farben", 180),
+    GOLD("Goldstaub", 90),
+    BUBBLES("Seifenblasen", 70),
+    LIGHTNING("Blitz", 140),
+    SNOW("Schnee", 60),
+    LEAVES("Herbstlaub", 70),
+    NOTES("Musiknoten", 110),
+    PIXELS("Pixel", 80),
+    SMOKE("Rauch", 50),
+    CONFETTI("Konfetti", 120),
+    LASER("Laser", 130),
+    PURPLE_FLAME("Lila Flamme", 120),
+    ICE("Eiskristalle", 100),
+    DOTS("Punkte", 40),
+    SPARKS("Funken", 150),
+    RED_WHITE("Rot-Weiß", 90),
 }
 
 /** Extras: gelten für die nächsten [Profile.GAMES_PER_EXTRA] Spiele. Nochmal kaufen verlängert. */
@@ -32,6 +62,9 @@ enum class Extra(val title: String, val description: String, val price: Int) {
     EXTRA_LIVES("+2 Leben", "Mit 7 statt 5 Leben starten", 40),
     START_GOODIE("Start-Goodie", "Mit einem Goodie starten", 35),
     DOUBLE_COINS("Doppelte Münzen", "Jede Münze zählt doppelt aufs Konto", 50),
+    TRIPLE_JUMP("Dreifachsprung", "Ein dritter Sprung in der Luft", 60),
+    START_SHIELD("Startschild", "8 s unverwundbar beim Start und nach jedem Neustart", 45),
+    LUCKY("Glücksklee", "10er-Münzen kommen 3× so oft", 40),
 }
 
 /** Unveränderliches Profil: jede Aktion liefert ein neues Profil (oder null, wenn sie nicht geht). */
