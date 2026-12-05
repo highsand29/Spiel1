@@ -57,6 +57,11 @@ Ein noch nicht ausgelöstes Goodie bleibt bei einem Zusammenstoß erhalten und w
 | 13 Dorfsportplatz | Flutlichtmasten, Vereinsheim, Werbebanden, Rasen mit Linien | der Flutlicht-Roboter |
 | 14 Meisterstadion | Stadion mit roten Lichtbändern, Fanblöcke mit rot-weißen Fahnen, Feuerwerk | der Meister-Pokal |
 | 15 Brainrot-Chaos | wechselnde Farben, Glupschaugen-Wolken, tanzende Pylonen, Glitch | der Brainrot-König |
+| 16 Lavaland | Vulkane mit Lavaströmen, aufsteigende Glut, Lavasee | der Magma-Golem |
+| 17 Drachental | Nebelberge, Pagoden, rote Laternen, Kirschblüten | der Glücksdrache |
+| 18 Klo-Palast | Fliesenwand, Spiegel, Klopapierrollen, Seifenblasen, Schachbrettboden | der Klopapier-Riese |
+| 19 Traumland | Mondsichel, weiche Wolken, Schäfchen springen über den Zaun, Zzz | der Wecker |
+| 20 Weihnachtsdorf | verschneite Häuser, Tannen mit Lichterketten, Geschenke, Schneefall | der Riesen-Schneemann |
 
 Die Welten 6–15 sind eigene Designs im Stil bekannter Spiele, Vereine und Internet-Trends. Sie verwenden
 bewusst keine Namen, Figuren, Logos oder Grafiken anderer – das wäre eine Markenverletzung und würde im
@@ -65,9 +70,9 @@ Play Store abgelehnt. (Name/Logo eines Vereins nur mit dessen Erlaubnis.)
 Jede Welt hat Level 1–10 und danach ihren Endgegner. **Alle Welten sind gleich schwer**: gleiche Hindernisse,
 gleiche Effekte, gleiche Boss-Angriffe, nur das Aussehen ist anders. Die Signalfarben (orange, blau, cyan, lila,
 gelb, türkis, rote/grüne Kugeln) sind überall gleich. Nach einem Sieg geht es in der nächsten Welt weiter.
-Münzen, Leben, Punkte und Goodie werden mitgenommen. Nach Welt 15 ist das Spiel gewonnen.
+Münzen, Leben, Punkte und Goodie werden mitgenommen. Nach Welt 20 ist das Spiel gewonnen.
 
-Auf dem Startbildschirm startet ein Tipp **kein** Spiel: Man wählt eine Welt aus dem Raster (3 Reihen à 5)
+Auf dem Startbildschirm startet ein Tipp **kein** Spiel: Man wählt eine Welt aus dem Raster (4 Reihen à 5)
 oder setzt ein gespeichertes Spiel über „Weiterspielen“ fort. Erreichte Welten lassen sich direkt starten. **In der Debug-APK sind alle Welten freigeschaltet**
 (zum Ausprobieren), in der Store-Version nur die bereits erreichten.
 
@@ -87,7 +92,7 @@ Jede eingesammelte Münze landet zusätzlich auf dem **Münzkonto**. Der Kontost
 Shop-Symbol (oben links) und im Shop. Im Spiel zählen die Münzen weiter für Leben und Goodies, das Konto wird nur
 durch Einkäufe weniger.
 
-Der Shop hat drei Abteilungen:
+Der Shop hat drei Abteilungen. Die Artikel stehen in einem Raster, das man nach oben und unten scrollt:
 
 | Abteilung | Artikel | Gilt |
 |---|---|---|
@@ -157,6 +162,11 @@ Alle ca. 220 Punkte steigt das Level (maximal 10). Mit jedem Level wird es schne
 
 Richtungswechsel (links/rechts und Schwerkraft oben/unten) kommen ab Level 2 regelmäßig, beide Arten etwa
 gleich oft und selten dieselbe Art zweimal hintereinander. Die Hindernisse stehen eng beieinander.
+Es gibt über 30 Hindernis-Muster; ein Muster kommt erst wieder, wenn mindestens zwei andere dazwischen waren.
+
+**Im Takt:** Jedes Hindernis kommt genau auf einem Achtel-Schlag der Musik (112 BPM) beim Spieler an, die Sprünge
+fallen so in den Takt. Die Spiel-Uhr folgt der echten Abspielposition der Musik, die bei jedem Rundenstart von vorn
+beginnt. Sprungtöne werden auf den gerade gespielten Akkord gestimmt (Doppelsprung eine Quinte höher).
 
 `FairnessTest` prüft mit einer vollständigen Suche über alle Eingaben, dass jedes Muster und jede Zweier-Kombination
 auch bei Höchsttempo und kleinstem Abstand schaffbar ist. Das gilt auch für alle Angriffsfolgen der Endbosse in allen Welten.

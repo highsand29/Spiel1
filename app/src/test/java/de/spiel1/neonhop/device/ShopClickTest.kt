@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -120,7 +121,7 @@ class ShopClickTest {
         repeat(10) {
             if (compose.onAllNodesWithText(lastTitle).fetchSemanticsNodes().isNotEmpty() &&
                 compose.onNodeWithText(lastTitle).isDisplayedSafe()) return@repeat
-            compose.onNode(hasScrollAction()).performTouchInput { swipeUp(startY = bottom - 20f, endY = top + 20f, durationMillis = 250) }
+            compose.onAllNodes(hasScrollAction()).onLast().performTouchInput { swipeUp(startY = bottom - 20f, endY = top + 20f, durationMillis = 250) }
             compose.mainClock.advanceTimeBy(800)
         }
         compose.onNodeWithText(lastTitle).assertIsDisplayed()
