@@ -1,5 +1,6 @@
 package de.spiel1.neonhop
 
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.floor
@@ -91,7 +92,7 @@ class GameWorld(private val random: Random = Random.Default) {
         BAR_DOUBLE(6, 0.15f),                 // zwei schwebende Balken mit Lücke dazwischen
         TOWER_PIT(8, 0.3f),                   // Turm, direkt dahinter ein Abgrund
         /** Versteckte Höhle an der Decke – nur fliegend erreichbar, voller Münzen. Kommt nur beim Fliegen. */
-        CAVE(1, 0.1f, onlyWithFlight = true),
+        CAVE(1, 0.35f, onlyWithFlight = true),
     }
 
     enum class Motion { NONE, WAVE, BOUNCE }
@@ -106,7 +107,8 @@ class GameWorld(private val random: Random = Random.Default) {
         SHOT,       // rote Kugel des Endbosses, tödlich
         ORB,        // grüne Kugel des Endbosses: anspringen = zurückschleudern
         PIT,        // Abgrund im Boden (kein Hindernis zum Anstoßen – man fällt hinein)
-        CAVE,       // Fels der versteckten Höhle an der Decke (tödlich)
+        CAVE,       // Felsboden der versteckten Höhle über dem Bildschirm (fest, aber harmlos)
+        CAVE_ZONE,  // unsichtbar: Bereich der Höhle (dort reicht der Flug bis zur Höhlendecke)
     }
 
     /** Hindernis als Rechteck: [top]/[bottom] in y. [vx] = Eigengeschwindigkeit (Boss-Geschosse). */
@@ -145,6 +147,7 @@ class GameWorld(private val random: Random = Random.Default) {
             fun pit(x: Float, w: Float) = Obstacle(x, w, GROUND_Y, GROUND_Y + 0.5f, Kind.PIT)
             /** Boden der Höhle: Felsplatte unter dem Höhlengang an der Decke. */
             fun caveFloor(x: Float, w: Float) = Obstacle(x, w, CAVE_FLOOR_TOP, CAVE_FLOOR_BOTTOM, Kind.CAVE)
+            fun caveZone(x: Float, w: Float) = Obstacle(x, w, CAVE_ROOF, CAVE_FLOOR_BOTTOM, Kind.CAVE_ZONE)
         }
     }
 
@@ -300,6 +303,13 @@ class GameWorld(private val random: Random = Random.Default) {
         private set
     var deathFlash = 0f
         private set
+    /**
+     * Senkrechte Kameraposition (Einheiten, 0 = normal, negativ = nach oben geschwenkt).
+     * Folgt hohen Sprüngen ein wenig und fährt in der Höhle ganz nach oben.
+     */
+    var cameraY = 0f
+        private set
+
     /** Kamerawackeln (0..1) nach Zusammenstößen und Treffern. */
     var shake = 0f
         private set
@@ -429,6 +439,7 @@ class GameWorld(private val random: Random = Random.Default) {
         playerVy = 0f
         jumpsUsed = 0
         rotation = 0f
+        cameraY = 0f
         mirrored = false
         cameraOffset = 0f
         gravityFlipped = false
@@ -524,6 +535,8 @@ class GameWorld(private val random: Random = Random.Default) {
     /** Beim Fliegen: Fingerposition als logische Höhe (Mitte des Spielers), null = Finger losgelassen. */
     fun setFlightTarget(y: Float?) { flightTarget = y }
 
+    fun setCameraYForTest(y: Float) { cameraY = y }
+
     private fun goodieHue(g: Goodie) = when (g) { Goodie.FLY -> 190; Goodie.SHIELD -> 300; Goodie.MAGNET -> 50 }
 
     private fun updateGoodie(dt: Float) {
@@ -579,19 +592,21 @@ class GameWorld(private val random: Random = Random.Default) {
         val prevBottom = playerY + playerSize
         if (isFlying) {
             // Fliegen: zur Fingerhöhe gleiten; ohne Finger langsam sinken
-            val target = flightTarget
-            playerVy = if (target != null) {
-                ((target - playerSize / 2 - playerY) * 10f).coerceIn(-FLY_SPEED, FLY_SPEED)
+            val ceiling = flightCeiling()
+            if (playerY < ceiling - 0.001f) {
+                // über der erlaubten Höhe (z. B. Höhle verlassen): sanft nach unten gleiten
+                playerVy = CAVE_EXIT_SINK
+                playerY = min(ceiling, playerY + playerVy * dt)
             } else {
-                min(max(playerVy, 0f) + GRAVITY * 0.15f * dt, 0.45f) // Schwung nach oben verfällt sofort
+                val target = flightTarget
+                playerVy = if (target != null) {
+                    ((target - playerSize / 2 - playerY) * 10f).coerceIn(-FLY_SPEED, FLY_SPEED)
+                } else {
+                    min(max(playerVy, 0f) + GRAVITY * 0.15f * dt, 0.45f) // Schwung nach oben verfällt sofort
+                }
+                playerY += playerVy * dt
+                if (playerY < ceiling) { playerY = ceiling; playerVy = 0f }
             }
-            playerY += playerVy * dt
-            // Decke: Bildschirmrand – oder in der Höhle deren Felsdecke
-            val inCave = obstacles.any {
-                it.kind == Kind.CAVE && PLAYER_X + playerSize > it.x && PLAYER_X < it.x + it.width && playerY < it.top
-            }
-            val ceiling = if (inCave) CAVE_ROOF else FLY_CEILING
-            if (playerY < ceiling) { playerY = ceiling; playerVy = 0f }
         } else {
             playerVy += GRAVITY * dt
             playerY += playerVy * dt
@@ -667,7 +682,13 @@ class GameWorld(private val random: Random = Random.Default) {
                     Kind.ORB -> deflect = o
                     Kind.PIT -> Unit // Abgrund: wird oben beim Boden behandelt
                     // auf blauen Pfeilern und dem Höhlenboden darf man stehen – nur seitlich ist es tödlich
-                    Kind.PLATFORM, Kind.CAVE -> if (playerY + playerSize <= o.top + LAND_TOLERANCE) continue else { if (!hit(o)) return true }
+                    Kind.PLATFORM -> if (playerY + playerSize <= o.top + LAND_TOLERANCE) continue else { if (!hit(o)) return true }
+                    // Höhle: nie tödlich. Wer seitlich in den Felsboden fliegt, wird darunter geschoben.
+                    Kind.CAVE -> if (playerY + playerSize > o.top + LAND_TOLERANCE && playerY < o.bottom) {
+                        if (playerY + playerSize / 2 < (o.top + o.bottom) / 2) { playerY = o.top - playerSize; playerVy = min(playerVy, 0f) }
+                        else { playerY = o.bottom; playerVy = max(playerVy, 0f) }
+                    }
+                    Kind.CAVE_ZONE -> Unit
                     else -> if (!hit(o)) return true
                 }
             }
@@ -689,7 +710,32 @@ class GameWorld(private val random: Random = Random.Default) {
         }
         val gTarget = if (gravityFlipped) -1f else 1f
         gravityAnim = if (gravityAnim < gTarget) min(gTarget, gravityAnim + dt * 5f) else max(gTarget, gravityAnim - dt * 5f)
+        // Kamera: in der Höhle nach oben fahren, sonst hohen Sprüngen leicht folgen
+        val target = if (inCaveChamber) {
+            CAVE_CAMERA
+        } else {
+            val rise = (GROUND_Y - playerSize) - playerY
+            -(max(0f, rise - 0.15f) * 0.25f).coerceAtMost(0.08f)
+        }
+        cameraY += (target - cameraY) * min(1f, dt * 5f)
     }
+
+    /**
+     * Wie hoch man fliegen kann: normal bis zum oberen Bildschirmrand. Im Höhlenbereich bis zur Höhlendecke –
+     * außer man ist unter dem Höhlenboden, dann stößt man von unten an ihn.
+     */
+    private fun flightCeiling(): Float {
+        val left = PLAYER_X
+        val right = PLAYER_X + playerSize
+        for (o in obstacles) if (o.kind == Kind.CAVE && right > o.x && left < o.x + o.width && playerY >= o.bottom - 0.03f) return o.bottom
+        if (obstacles.any { it.kind == Kind.CAVE_ZONE && right > it.x && left < it.x + it.width }) return CAVE_ROOF
+        return FLY_CEILING
+    }
+
+    /** Spieler ist oben in der Höhlenkammer (über der Unterkante des Höhlenbodens) – dann fährt die Kamera hoch. */
+    val inCaveChamber: Boolean
+        get() = playerY < CAVE_FLOOR_BOTTOM &&
+            obstacles.any { it.kind == Kind.CAVE_ZONE && PLAYER_X + playerSize > it.x - 0.1f && PLAYER_X < it.x + it.width + 0.1f }
 
     private val smashed = mutableListOf<Obstacle>()
 
@@ -1186,12 +1232,19 @@ class GameWorld(private val random: Random = Random.Default) {
                 x + w + gap + 0.06f
             }
             Pattern.CAVE -> {
-                // Felsplatte unter einem Gang an der Decke; im Gang viele Münzen und eine 10er-Münze
-                val w = rnd(1.1f, 1.4f)
-                obstacles += Obstacle.caveFloor(x, w)
-                val y = (CAVE_ROOF + CAVE_FLOOR_TOP) / 2
-                coinRow(x + 0.08f, x + w - 0.2f, y, 12)
-                coinList += Coin(x + w - 0.1f, y, value = BIG_COIN_VALUE)
+                // Versteckte Höhle ÜBER dem Bildschirm: Eingang (Lücke) – Höhlenboden – Ausgang (Lücke).
+                // Münzspur zeigt den Weg nach oben, drinnen schwingt eine Welle aus 10er-Münzen.
+                val w = rnd(2.6f, 3.0f)
+                obstacles += Obstacle.caveZone(x, w)
+                obstacles += Obstacle.caveFloor(x + CAVE_GAP, w - 2 * CAVE_GAP)
+                for (k in 0 until 5) coinList += Coin(x + 0.08f + k * 0.1f, 0.35f - k * 0.13f)
+                val inner0 = x + CAVE_GAP + 0.1f
+                val inner1 = x + w - CAVE_GAP - 0.1f
+                for (k in 0 until CAVE_BIG_COINS) {
+                    val f = k / (CAVE_BIG_COINS - 1f)
+                    val y = (CAVE_ROOF + CAVE_FLOOR_TOP) / 2 + kotlin.math.sin(f * 2f * PI.toFloat()) * (CAVE_FLOOR_TOP - CAVE_ROOF) * 0.2f
+                    coinList += Coin(inner0 + (inner1 - inner0) * f, y, value = BIG_COIN_VALUE)
+                }
                 x + w
             }
             Pattern.TRIPLE_SMALL -> {
@@ -1312,6 +1365,9 @@ class GameWorld(private val random: Random = Random.Default) {
     internal fun placeObstacleForTest(o: Obstacle) {
         obstacles.clear(); coinList.clear(); obstacles += o; nextSpawnX = 1000f
     }
+
+    /** Wie [placeObstacleForTest], aber ohne vorher aufzuräumen. */
+    internal fun addObstacleForTest(o: Obstacle) { obstacles += o }
 
     /** Legt Muster mit dem kleinstmöglichen Abstand hintereinander (schlimmster Fall). */
     internal fun placePatternsForTest(
@@ -1456,10 +1512,20 @@ class GameWorld(private val random: Random = Random.Default) {
         /** Höhe der 10er-Münzen: nur mit vollem Doppelsprung im höchsten Punkt erreichbar. */
         const val BIG_COIN_Y = 0.36f
         const val BIG_COIN_CHANCE = 0.12f
-        /** Höhle: Felsdecke (bremst beim Fliegen), Gang darunter, Felsboden. Unter der Anzeige oben am Rand. */
-        const val CAVE_ROOF = 0.11f
-        const val CAVE_FLOOR_TOP = 0.21f
-        const val CAVE_FLOOR_BOTTOM = 0.27f
+        /**
+         * Höhle über dem Bildschirm (y < 0 liegt oberhalb des sichtbaren Bereichs): Decke, Innenraum, Felsboden.
+         * Der Felsboden ragt unten gerade so in den Bildschirm – dort sieht man den Eingang.
+         */
+        const val CAVE_ROOF = -0.82f
+        const val CAVE_FLOOR_TOP = -0.08f
+        const val CAVE_FLOOR_BOTTOM = 0.05f
+        /** Breite von Eingang und Ausgang. */
+        const val CAVE_GAP = 0.6f
+        const val CAVE_BIG_COINS = 16
+        /** Sinkgeschwindigkeit, wenn man aus der Höhle herausfliegt. */
+        const val CAVE_EXIT_SINK = 1.4f
+        /** Kamerahöhe in der Höhle: zeigt die ganze Kammer. */
+        const val CAVE_CAMERA = CAVE_ROOF - 0.1f
 
         // Shop-Extras
         const val TURBO_FACTOR = 1.15f

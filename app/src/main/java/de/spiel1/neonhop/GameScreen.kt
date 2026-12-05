@@ -54,6 +54,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -1285,11 +1288,22 @@ private fun DrawScope.drawWorld(world: GameWorld, stars: List<Triple<Float, Floa
     // ---- Hintergrund (bei Schwerkraft-Umkehr senkrecht gespiegelt, mit kurzer Klapp-Animation) ----
     drawRect(theme.skyTop)
     scale(1f, world.gravityAnim, pivot = Offset(0f, FLIP_SUM / 2 * u)) {
-        drawThemeLandscape(theme, stars, u, t, world.scroll, alpha = 1f)
+        // Hintergrund bewegt sich langsamer als die Spielwelt mit (Tiefenwirkung beim Kameraschwenk)
+        translate(0f, -world.cameraY * 0.6f * u * world.gravityAnim) {
+            drawThemeLandscape(theme, stars, u, t, world.scroll, alpha = 1f)
+        }
+    }
+    // Lichtstrahlen von oben links in der Farbe der Welt (Farbstimmung)
+    for (k in 0 until 3) {
+        val x0 = size.width * (0.1f + 0.3f * k) + sin(t * 0.3f + k) * 0.05f * u
+        val ray = Path().apply {
+            moveTo(x0, 0f); lineTo(x0 + 0.12f * u, 0f); lineTo(x0 + 0.5f * u, size.height); lineTo(x0 + 0.2f * u, size.height); close()
+        }
+        drawPath(ray, Brush.verticalGradient(listOf(theme.accent.copy(alpha = 0.07f), Color.Transparent), startY = 0f, endY = size.height * 0.9f))
     }
 
     // Dunst über dem Horizont (Tiefe)
-    val horizon = (if (world.gravityFlipped) GameWorld.FLIP_SUM - GROUND_Y else GROUND_Y) * u
+    val horizon = vt.toScreen(0f, GROUND_Y).y
     drawRect(
         Brush.verticalGradient(listOf(Color.Transparent, theme.skyBottom.copy(alpha = 0.35f), Color.Transparent), startY = horizon - 0.18f * u, endY = horizon + 0.04f * u),
         Offset(0f, horizon - 0.18f * u), Size(size.width, 0.22f * u),
@@ -1309,6 +1323,20 @@ private fun DrawScope.drawWorld(world: GameWorld, stars: List<Triple<Float, Floa
             center = Offset(size.width / 2, size.height / 2), radius = size.width * 0.75f,
         ),
     )
+
+    // Geschwindigkeitsstreifen bei hohem Tempo
+    val speedFx = ((world.speed - 1.35f) / 0.8f).coerceIn(0f, 1f)
+    if (speedFx > 0f && world.phase == Phase.PLAYING) {
+        for (k in 0 until 10) {
+            val y = size.height * ((k * 0.137f + 0.05f) % 0.75f)
+            val len = (0.15f + 0.1f * (k % 3)) * u
+            val x = size.width - posMod(t * (2.5f + k % 4) * u + k * 0.37f * u, size.width + len)
+            drawLine(
+                Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.25f * speedFx)), startX = x, endX = x + len),
+                Offset(x, y), Offset(x + len, y), strokeWidth = 2f,
+            )
+        }
+    }
 
     // Kurzes rotes Aufblitzen beim Tod
     if (world.deathFlash > 0f) drawRect(Magenta.copy(alpha = 0.35f * world.deathFlash))
@@ -1361,48 +1389,9 @@ private fun DrawScope.drawWorldObjects(world: GameWorld, theme: WorldTheme, u: F
         }
     }
 
-    // Versteckte Höhle: dunkler Gang an der Decke über einer Felsplatte
-    for (o in world.obstacles) {
-        if (o.kind != Kind.CAVE) continue
-        val x0 = o.x * u
-        val w = o.width * u
-        val floorTop = o.top * u
-        val roof = GameWorld.CAVE_ROOF * u
-        // Felsdecke über dem Gang
-        drawRect(Color(0xFF3A2A50), Offset(x0, -0.5f * u), Size(w, roof + 0.5f * u))
-        drawLine(Color(0xFFB45CFF), Offset(x0, roof), Offset(x0 + w, roof), strokeWidth = 3f)
-        // Gang (Innenraum)
-        drawRect(
-            Brush.verticalGradient(listOf(Color(0xFF1A0F2A), Color(0xFF0B0614)), startY = roof, endY = floorTop),
-            Offset(x0, roof), Size(w, floorTop - roof),
-        )
-        // Tropfsteine an der Decke
-        val spikes = Path()
-        var sx = x0
-        var i = 0
-        while (sx < x0 + w) {
-            val len = (0.012f + 0.008f * ((i * 7) % 3)) * u
-            spikes.moveTo(sx, roof); spikes.lineTo(sx + 0.015f * u, roof + len); spikes.lineTo(sx + 0.03f * u, roof); spikes.close()
-            sx += 0.04f * u; i++
-        }
-        drawPath(spikes, Color(0xFF3A2A50))
-        // leuchtende Kristalle an den Wänden
-        for (k in 0 until 6) {
-            val cx = x0 + w * (0.1f + 0.16f * k)
-            val glow = 0.5f + 0.5f * sin(t * 3f + k)
-            drawCircle(Teal.copy(alpha = 0.15f * glow), 0.03f * u, Offset(cx, floorTop - 0.012f * u))
-            val crystal = Path().apply {
-                moveTo(cx - 0.008f * u, floorTop); lineTo(cx, floorTop - 0.03f * u); lineTo(cx + 0.008f * u, floorTop); close()
-            }
-            drawPath(crystal, Teal.copy(alpha = 0.6f + 0.4f * glow))
-        }
-        // Felsplatte (Höhlenboden) – tödlich
-        drawRoundRect(Color(0xFF3A2A50), Offset(x0, floorTop), Size(w, o.height * u), CornerRadius(10f))
-        drawRoundRect(Color(0xFFB45CFF), Offset(x0, floorTop), Size(w, o.height * u), CornerRadius(10f), style = Stroke(3f))
-        // Eingang links glitzert
-        val sp = (t * 1.5f) % 1f
-        drawCircle(Gold.copy(alpha = 0.7f * (1f - sp)), (0.02f + 0.05f * sp) * u, Offset(x0, (roof + floorTop) / 2))
-    }
+    // Versteckte Höhle über dem Bildschirm: Felsmassiv, Kristallkammer, Höhlenboden mit Eingang und Ausgang
+    for (o in world.obstacles) if (o.kind == Kind.CAVE_ZONE) drawCaveChamber(o, u, t)
+    for (o in world.obstacles) if (o.kind == Kind.CAVE) drawCaveFloor(o, u, t)
 
     // Speicherpunkt-Tore (während eines Kameraschwenks ausgeblendet, damit sie nicht springen)
     val gateAlpha = (1f - abs(world.cameraOffset) / 0.5f).coerceIn(0f, 1f)
@@ -1449,7 +1438,7 @@ private fun DrawScope.drawWorldObjects(world: GameWorld, theme: WorldTheme, u: F
             Kind.GRAVITY -> drawGate(tl, sz, t, o.used, Gold, arrowsUp = true, arrowsDown = true)
             Kind.SHOT -> drawShot(o, u, t)
             Kind.ORB -> drawOrb(Offset(o.x * u, o.curTop * u), sz, Green, t, trail = false)
-            Kind.PIT, Kind.CAVE -> Unit // schon oben gezeichnet
+            Kind.PIT, Kind.CAVE, Kind.CAVE_ZONE -> Unit // schon oben gezeichnet
             Kind.PLATFORM -> {
                 drawSolid(tl, sz, Blue, standsOnGround = true, u = u)
                 glowLine(Color.White, tl, tl + Offset(sz.width, 0f))
@@ -1521,6 +1510,25 @@ private fun DrawScope.drawWorldObjects(world: GameWorld, theme: WorldTheme, u: F
                     val f = ((t * 1.5f + k / 3f) % 1f)
                     drawCircle(Gold.copy(alpha = 0.5f * (1f - f)), ps * (0.6f + 2.2f * (1f - f)), center, style = Stroke(3f))
                 }
+            }
+        }
+        val onGround = world.playerY + world.playerSize >= GROUND_Y - 0.002f && !world.isFlying
+        // Staubwölkchen hinter den Füßen beim Laufen
+        if (onGround && world.phase == Phase.PLAYING) {
+            for (k in 0 until 5) {
+                val f = (t * 3.2f + k / 5f) % 1f
+                val c = Offset(tl.x + ps * 0.2f - f * 0.16f * u, GROUND_Y * u - f * 0.035f * u - 2f)
+                drawCircle(lerpColor(theme.skyBottom, Color.White, 0.5f).copy(alpha = 0.35f * (1f - f)), (0.006f + 0.018f * f) * u, c)
+            }
+        }
+        // matte Spiegelung der Figur im Boden
+        if (world.playerY + world.playerSize > GROUND_Y - 0.35f) {
+            val gy = GROUND_Y * u
+            val fade = (1f - (GROUND_Y - world.playerY - world.playerSize) / 0.35f).coerceIn(0f, 1f)
+            drawIntoCanvas { canvas ->
+                canvas.saveLayer(Rect(tl.x - ps, gy, tl.x + 2 * ps, gy + 0.4f * u), Paint().apply { alpha = 0.22f * fade })
+                withTransform({ scale(1f, -1f, Offset(0f, gy)) }) { drawSkin(skin, tl, ps, t) }
+                canvas.restore()
             }
         }
         // Schweif aus dem Bewegungsverlauf (folgt den Sprüngen)
@@ -1648,6 +1656,11 @@ private fun DrawScope.drawSolid(tl: Offset, sz: Size, color: Color, standsOnGrou
     drawLine(Color.White.copy(alpha = 0.55f), tl + Offset(4f, 3f), tl + Offset(sz.width - 4f, 3f), strokeWidth = 3f)
     drawLine(Color.Black.copy(alpha = 0.3f), tl + Offset(sz.width - 3f, 6f), tl + Offset(sz.width - 3f, sz.height - 3f), strokeWidth = 4f)
     drawRoundRect(color, tl, sz, CornerRadius(6f), style = Stroke(width = 3f))
+    // Randlicht links (Gegenlicht), das nach unten ausläuft
+    drawLine(
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.7f), Color.Transparent), startY = visibleTop, endY = tl.y + sz.height),
+        tl + Offset(2f, 4f), tl + Offset(2f, sz.height - 4f), strokeWidth = 2.5f,
+    )
 }
 
 private fun lerpColor(a: Color, b: Color, f: Float) = Color(
@@ -1694,4 +1707,109 @@ private fun DrawScope.drawCheckpoint(x: Float, u: Float, reached: Boolean, t: Fl
     )
     drawLine(Green.copy(alpha = a), Offset(x, ground), Offset(x, ground - h), strokeWidth = 4f)
     drawFlag(Offset(x, ground - h + 0.06f * u), 0.06f * u, Green.copy(alpha = a))
+}
+
+
+/** Innenraum der versteckten Höhle (liegt über dem normalen Bildschirm, sichtbar nach dem Kameraschwenk). */
+private fun DrawScope.drawCaveChamber(o: GameWorld.Obstacle, u: Float, t: Float) {
+    val rock = Color(0xFF2E2140)
+    val rockLight = Color(0xFF4A3766)
+    val x0 = o.x * u
+    val x1 = (o.x + o.width) * u
+    val roof = GameWorld.CAVE_ROOF * u
+    val floorTop = GameWorld.CAVE_FLOOR_TOP * u
+    val wall = 0.12f * u
+    // Felsmassiv oberhalb der Decke und seitliche Wände
+    drawRect(Brush.verticalGradient(listOf(Color(0xFF120A1C), rock), startY = roof - 1f * u, endY = roof), Offset(x0 - wall, roof - 1.5f * u), Size(x1 - x0 + 2 * wall, 1.5f * u))
+    drawRect(rock, Offset(x0 - wall, roof), Size(wall, floorTop - roof))
+    drawRect(rock, Offset(x1, roof), Size(wall, floorTop - roof))
+    // Innenraum: dunkel mit violettem Schimmer
+    drawRect(
+        Brush.verticalGradient(listOf(Color(0xFF1C1030), Color(0xFF2A1450), Color(0xFF120A20)), startY = roof, endY = floorTop),
+        Offset(x0, roof), Size(x1 - x0, floorTop - roof),
+    )
+    // Felsstruktur im Hintergrund
+    for (k in 0 until 14) {
+        val cx = x0 + (x1 - x0) * ((k * 0.381f) % 1f)
+        val cy = roof + (floorTop - roof) * ((k * 0.617f + 0.2f) % 1f)
+        drawOval(Color.White.copy(alpha = 0.03f), Offset(cx - 0.08f * u, cy - 0.03f * u), Size(0.16f * u, 0.06f * u))
+    }
+    // Tropfsteine an der Decke mit leuchtenden Tropfen
+    var sx = x0
+    var i = 0
+    while (sx < x1 - 0.02f * u) {
+        val len = (0.03f + 0.03f * ((i * 7) % 4) / 3f) * u
+        val p = Path().apply { moveTo(sx, roof); lineTo(sx + 0.02f * u, roof + len); lineTo(sx + 0.04f * u, roof); close() }
+        drawPath(p, rockLight)
+        if (i % 3 == 0) {
+            val f = (t * 0.7f + i * 0.13f) % 1f
+            drawCircle(Teal.copy(alpha = 0.8f * (1f - f)), 0.005f * u, Offset(sx + 0.02f * u, roof + len + f * (floorTop - roof - len)))
+        }
+        sx += 0.05f * u; i++
+    }
+    drawLine(Color(0xFFB45CFF), Offset(x0, roof), Offset(x1, roof), strokeWidth = 3f)
+    // große leuchtende Kristalle an den Wänden und am Boden
+    for (k in 0 until 9) {
+        val cx = x0 + (x1 - x0) * (0.06f + 0.11f * k)
+        val glow = 0.5f + 0.5f * sin(t * 2.5f + k * 1.3f)
+        val hue = if (k % 2 == 0) Teal else Violet
+        val h = (0.05f + 0.03f * (k % 3)) * u
+        val baseY = if (k % 3 == 1) roof else floorTop
+        val dir = if (baseY == roof) 1f else -1f
+        drawCircle(hue.copy(alpha = 0.18f * glow), h * 1.4f, Offset(cx, baseY + dir * h * 0.5f))
+        val crystal = Path().apply {
+            moveTo(cx - h * 0.25f, baseY); lineTo(cx - h * 0.1f, baseY + dir * h); lineTo(cx + h * 0.05f, baseY + dir * h * 1.1f)
+            lineTo(cx + h * 0.25f, baseY); close()
+        }
+        drawPath(crystal, hue.copy(alpha = 0.55f + 0.45f * glow))
+        drawLine(Color.White.copy(alpha = 0.6f * glow), Offset(cx - h * 0.12f, baseY), Offset(cx - h * 0.05f, baseY + dir * h * 0.9f), strokeWidth = 2f)
+    }
+    // Lichtsäulen in Eingang und Ausgang
+    for ((gx, up) in listOf(x0 to true, x1 - GameWorld.CAVE_GAP * u to false)) {
+        val gw = GameWorld.CAVE_GAP * u
+        drawRect(
+            Brush.verticalGradient(
+                listOf(Gold.copy(alpha = 0f), Gold.copy(alpha = 0.12f), Gold.copy(alpha = 0.22f), Gold.copy(alpha = 0f)),
+                startY = roof, endY = 0.22f * u,
+            ),
+            Offset(gx + gw * 0.15f, roof), Size(gw * 0.7f, 0.22f * u - roof),
+        )
+        // Pfeile: am Eingang nach oben, am Ausgang nach unten
+        for (k in 0 until 3) {
+            val f = (t * 0.9f + k / 3f) % 1f
+            val y = if (up) 0.12f * u - f * 0.5f * u else -0.4f * u + f * 0.5f * u
+            val a = (1f - abs(f - 0.5f) * 2f).coerceIn(0f, 1f)
+            val cx = gx + gw / 2
+            val s = 0.03f * u * (if (up) 1f else -1f)
+            val arrow = Path().apply { moveTo(cx - abs(s), y + s * 0.6f); lineTo(cx, y - s * 0.4f); lineTo(cx + abs(s), y + s * 0.6f) }
+            drawPath(arrow, Gold.copy(alpha = 0.9f * a), style = Stroke(5f))
+        }
+    }
+}
+
+/** Höhlenboden: Felsplatte zwischen Eingang und Ausgang – ragt unten in den normalen Bildschirm. */
+private fun DrawScope.drawCaveFloor(o: GameWorld.Obstacle, u: Float, t: Float) {
+    val x0 = o.x * u
+    val w = o.width * u
+    val top = o.top * u
+    val h = o.height * u
+    drawRoundRect(
+        Brush.verticalGradient(listOf(Color(0xFF5A4478), Color(0xFF2E2140), Color(0xFF1A1226)), startY = top, endY = top + h),
+        Offset(x0, top), Size(w, h), CornerRadius(12f),
+    )
+    // unregelmäßige Unterkante mit kleinen Tropfsteinen
+    var sx = x0 + 0.02f * u
+    var i = 0
+    while (sx < x0 + w - 0.04f * u) {
+        val len = (0.012f + 0.01f * ((i * 5) % 3)) * u
+        val p = Path().apply { moveTo(sx, top + h - 1f); lineTo(sx + 0.015f * u, top + h + len); lineTo(sx + 0.03f * u, top + h - 1f); close() }
+        drawPath(p, Color(0xFF1A1226))
+        sx += 0.07f * u; i++
+    }
+    drawLine(Color(0xFFB45CFF).copy(alpha = 0.8f), Offset(x0 + 6f, top + 2f), Offset(x0 + w - 6f, top + 2f), strokeWidth = 3f)
+    // Glitzern im Gestein
+    for (k in 0 until 8) {
+        val f = 0.5f + 0.5f * sin(t * 4f + k * 2.1f)
+        drawCircle(Teal.copy(alpha = 0.7f * f), 2.5f, Offset(x0 + w * ((k * 0.29f + 0.05f) % 1f), top + h * (0.3f + 0.4f * ((k * 0.53f) % 1f))))
+    }
 }

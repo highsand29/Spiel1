@@ -284,12 +284,26 @@ class ScreenshotTest {
         settle(w, 2)
     }
 
+    /** Höhleneingang oben am Bildschirmrand: Lichtsäule, Pfeile und Münzspur nach oben. */
     @Test fun caveWhileFlying() = shoot { w ->
         w.start(2); w.effects = false
         w.giveGoodieForTest(GameWorld.Goodie.FLY)
         w.activateGoodie()
-        w.setFlightTarget(0.1f)
-        settle(w, 50)
+        w.placePatternsForTest(listOf(GameWorld.Pattern.CAVE), atLevel = 3, startX = GameWorld.PLAYER_X + 0.5f)
+        w.setFlightTarget(0.35f)
+        settle(w, 30)
+    }
+
+    /** In der Höhle: Kamera ist nach oben gefahren, Kammer voller 10er-Münzen. */
+    @Test fun caveChamber() = shoot { w ->
+        w.start(2); w.effects = false
+        w.giveGoodieForTest(GameWorld.Goodie.FLY)
+        w.activateGoodie()
+        w.setFlightTarget(0.05f)
+        settle(w, 40)
+        w.placePatternsForTest(listOf(GameWorld.Pattern.CAVE), atLevel = 3, startX = GameWorld.PLAYER_X - 0.1f)
+        w.setFlightTarget(-0.45f)
+        settle(w, 60)
     }
 
     @Test fun crashed() = shoot { w ->

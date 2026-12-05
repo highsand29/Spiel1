@@ -15,6 +15,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
+import kotlin.math.min
 import kotlin.random.Random
 
 class GameWorldTest {
@@ -955,43 +957,111 @@ class GameWorldTest {
         assertTrue("Oberkante $top", top > GameWorld.CAVE_FLOOR_BOTTOM + 0.02f)
     }
 
-    @Test fun flyingIntoCaveCollectsManyCoins() {
+    private fun isCave(o: Obstacle) = o.kind == GameWorld.Kind.CAVE || o.kind == GameWorld.Kind.CAVE_ZONE
+
+    @Test fun flyingIntoCaveRaisesCameraAndCollectsManyBigCoins() {
         val w = playing()
         w.giveGoodieForTest(GameWorld.Goodie.FLY)
         w.activateGoodie()
-        repeat(200) {
-            val cave = w.obstacles.firstOrNull { it.kind == GameWorld.Kind.CAVE }
-            // Steuerung: nach oben in den Gang fliegen, sobald die Höhle naht
-            w.setFlightTarget(if (cave != null && cave.x < PLAYER_X + 1.2f) (GameWorld.CAVE_ROOF + GameWorld.CAVE_FLOOR_TOP) / 2 else 0.5f)
-            w.obstacles.removeAll { it.kind != GameWorld.Kind.CAVE }
+        var minCam = 0f
+        var entered = false
+        var zoneEnd = Float.NaN
+        repeat(60 * 6) {
+            val zone = w.obstacles.firstOrNull { it.kind == GameWorld.Kind.CAVE_ZONE }
+            if (zone != null) zoneEnd = zone.x + zone.width
+            // Steuerung: im Eingang hoch in die Kammer, vor dem Ausgang wieder runter
+            val target = when {
+                zone == null -> 0.5f
+                zone.x > PLAYER_X - 0.1f -> 0.5f
+                PLAYER_X < zone.x + zone.width - GameWorld.CAVE_GAP + 0.05f ->
+                    // dem Finger nach zur nächsten 10er-Münze
+                    w.coinList.filter { it.value > 1 && !it.collected && it.x > PLAYER_X - 0.02f }.minByOrNull { it.x }?.y ?: -0.45f
+                else -> 0.5f
+            }
+            w.setFlightTarget(target)
+            w.obstacles.removeAll { !isCave(it) }
             assertFalse(w.update(dt))
+            if (w.inCaveChamber) entered = true
+            minCam = min(minCam, w.cameraY)
+            if (w.activeGoodie == null) return@repeat
         }
-        repeat(150) { w.obstacles.removeAll { it.kind != GameWorld.Kind.CAVE }; assertFalse(w.update(dt)) }
-        assertTrue("Münzen: ${w.coins}", w.coins >= 12 + GameWorld.BIG_COIN_VALUE)
+        assertTrue("in der Kammer gewesen", entered)
+        assertTrue("Kamera fuhr hoch: $minCam", minCam < GameWorld.CAVE_ROOF * 0.9f)
+        assertTrue("Münzen: ${w.coins}", w.coins >= GameWorld.CAVE_BIG_COINS * GameWorld.BIG_COIN_VALUE)
+        assertFalse(zoneEnd.isNaN())
+        // danach ist man wieder unten und die Kamera zurück
+        repeat(120) { w.obstacles.removeAll { !isCave(it) }; w.setFlightTarget(0.5f); assertFalse(w.update(dt)) }
+        assertFalse(w.inCaveChamber)
+        assertTrue("Kamera unten: ${w.cameraY}", w.cameraY > -0.1f)
+        assertTrue(w.playerY > GameWorld.CAVE_FLOOR_BOTTOM)
+    }
+
+    private fun placeCave(w: GameWorld, x: Float, width: Float) {
+        w.placeObstacleForTest(Obstacle.caveZone(x, width))
+        w.addObstacleForTest(Obstacle.caveFloor(x + GameWorld.CAVE_GAP, width - 2 * GameWorld.CAVE_GAP))
     }
 
     @Test fun caveRoofStopsTheFlightInsteadOfKilling() {
         val w = playing()
         w.giveGoodieForTest(GameWorld.Goodie.FLY)
         w.activateGoodie()
-        w.setFlightTarget(0.15f)
-        w.placeObstacleForTest(Obstacle.caveFloor(PLAYER_X + 1.2f, 1.2f))
-        repeat(75) { assertFalse(w.update(dt)) } // hochfliegen, Höhle kommt heran
-        w.setFlightTarget(0f) // Finger ganz oben: gegen die Felsdecke
-        repeat(60) { assertFalse(w.update(dt)) }
+        placeCave(w, PLAYER_X + 0.3f, 3f)
+        w.setFlightTarget(-2f) // Finger ganz oben: durch den Eingang bis an die Felsdecke
+        repeat(90) { assertFalse(w.update(dt)) }
         assertEquals(GameWorld.CAVE_ROOF, w.playerY, 1e-4f)
+        assertTrue(w.inCaveChamber)
+    }
+
+    @Test fun caveFloorFromBelowIsAHarmlessCeiling() {
+        val w = playing()
+        w.giveGoodieForTest(GameWorld.Goodie.FLY)
+        w.activateGoodie()
+        w.setFlightTarget(0.3f)
+        w.placeObstacleForTest(Obstacle.caveFloor(PLAYER_X + 0.8f, 2f))
+        repeat(30) { assertFalse(w.update(dt)) }
+        w.setFlightTarget(-1f) // unter dem Höhlenboden nach oben drücken
+        repeat(90) { assertFalse(w.update(dt)) }
+        assertEquals(GameWorld.CAVE_FLOOR_BOTTOM, w.playerY, 1e-4f)
+        assertFalse(w.inCaveChamber)
+    }
+
+    @Test fun flyingSidewaysIntoCaveFloorDoesNotKill() {
+        val w = playing()
+        w.giveGoodieForTest(GameWorld.Goodie.FLY)
+        w.activateGoodie()
+        w.setFlightTarget(GameWorld.CAVE_FLOOR_TOP + 0.02f) // genau auf Höhe der Felsplatte
+        repeat(40) { assertFalse(w.update(dt)) }
+        w.placeObstacleForTest(Obstacle.caveFloor(PLAYER_X + 0.3f, 1f))
+        repeat(60) { assertFalse(w.update(dt)) }
+    }
+
+    @Test fun leavingCaveZoneGlidesDownSmoothly() {
+        val w = playing()
+        w.giveGoodieForTest(GameWorld.Goodie.FLY)
+        w.activateGoodie()
+        placeCave(w, PLAYER_X + 0.3f, 1.6f)
+        w.setFlightTarget(-0.5f)
+        var last = Float.NaN
+        repeat(200) {
+            w.obstacles.removeAll { !isCave(it) }
+            assertFalse(w.update(dt))
+            if (!last.isNaN()) assertTrue("kein Sprung: $last -> ${w.playerY}", abs(w.playerY - last) < 0.05f)
+            last = w.playerY
+        }
+        assertEquals("wieder am oberen Bildschirmrand", GameWorld.FLY_CEILING, w.playerY, 1e-3f)
     }
 
     @Test fun flightEndingInsideCaveLandsOnCaveFloor() {
         val w = playing()
         w.giveGoodieForTest(GameWorld.Goodie.FLY)
         w.activateGoodie()
-        w.setFlightTarget(0.16f)
-        w.placeObstacleForTest(Obstacle.caveFloor(PLAYER_X + 1.2f, 30f))
+        placeCave(w, PLAYER_X + 0.2f, 40f)
+        w.setFlightTarget(-0.4f)
         repeat((60 * 10.5f).toInt()) { assertFalse(w.update(dt)) }
         assertNull(w.activeGoodie)
         repeat(60) { assertFalse(w.update(dt)) }
         assertEquals("steht auf dem Höhlenboden", GameWorld.CAVE_FLOOR_TOP, w.playerY + w.playerSize, 1e-4f)
+        assertTrue(w.cameraY < GameWorld.CAVE_ROOF * 0.9f)
     }
 
     // ---------- Boss: Takt und Schwierigkeit ----------

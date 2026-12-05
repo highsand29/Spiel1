@@ -18,7 +18,7 @@ Sammle Münzen (je +25 Punkte). Der Rekord wird lokal gespeichert.
 | Gelb (⇅) | Schwerkraft-Portal | danach läuft man kopfüber an der Decke, das nächste Portal dreht zurück |
 | Schwarzes Loch im Boden | Abgrund | drüberspringen (wer hineinfällt, verliert ein Leben) |
 | Violett-goldene Münze „10“ | 10er-Münze | zählt 10 Münzen; hängt hoch – nur mit perfektem Doppelsprung erreichbar |
-| Dunkler Gang an der Decke | Versteckte Höhle | erscheint nur beim **Fliegen**: hineinfliegen und viele Münzen einsammeln |
+| Felsplatte oben am Rand mit goldener Lichtsäule | Versteckte Höhle | erscheint nur beim **Fliegen**: durch den Eingang nach oben fliegen – die Kamera fährt hoch in eine Kristallhöhle voller **10er-Münzen**; am Ausgang geht es wieder hinunter und die Kamera fährt zurück. Die Höhle ist nie tödlich. |
 | Rot (Kugel) | Geschoss des Endbosses | ausweichen |
 | Grün (Kugel) | Energiekugel des Endbosses | anspringen, dann fliegt sie zurück und trifft den Boss |
 
@@ -246,3 +246,9 @@ Dann baut jeder Push zusätzlich das signierte `.aab` als Artifact.
 6. Danach *Produktion* → Release erstellen → zur Prüfung einreichen.
 
 Play App Signing ist Standard: Google verwaltet den endgültigen App-Schlüssel, du signierst nur mit deinem Upload-Schlüssel.
+
+## Grafik-Details
+
+Kamera folgt hohen Sprüngen leicht nach oben, der Hintergrund bewegt sich mit Parallaxe, Staubwölkchen beim Laufen,
+matte Spiegelung der Figur im Boden, Randlicht an Hindernissen, Lichtstrahlen in der Farbe der jeweiligen Welt und
+Geschwindigkeitsstreifen bei hohem Tempo.
