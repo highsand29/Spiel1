@@ -1445,7 +1445,7 @@ class GameWorld(private val random: Random = Random.Default) {
 
         // Richtungswechsel: mindestens so viele normale Muster dazwischen, Gewicht bei der Zufallsauswahl
         const val MIN_PATTERNS_BETWEEN_SPECIALS = 2
-        const val SPECIAL_WEIGHT = 8f
+        const val SPECIAL_WEIGHT = 11f
 
         // Abgrund, Mehrfach-Münzen, Höhle
         /** So tief darf man in den Abgrund sinken, bevor es ein Leben kostet. */

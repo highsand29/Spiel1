@@ -18,6 +18,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -494,8 +495,9 @@ private fun Overlay(
         }
 
         when (hud.phase) {
+            // scrollbar, falls der Bildschirm zu niedrig ist (z. B. mit "Weiterspielen"-Knopf)
             Phase.MENU -> Column(
-                Modifier.fillMaxSize().padding(top = 34.dp),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 34.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {

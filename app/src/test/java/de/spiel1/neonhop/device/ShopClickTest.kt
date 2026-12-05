@@ -93,7 +93,8 @@ class ShopClickTest {
         val world = GameWorld()
         compose.setContent { GameScreen(world, enableSound = false, unlockAllWorlds = true) }
         compose.mainClock.advanceTimeBy(300)
-        compose.onRoot().performTouchInput { click(center) }
+        // auf eine freie Stelle tippen (Titel oben), nicht auf ein Welt-Feld
+        compose.onNodeWithText("NEON HOP").performTouchInput { click(center) }
         compose.mainClock.advanceTimeBy(300)
         org.junit.Assert.assertEquals(GameWorld.Phase.MENU, world.phase)
         compose.onNodeWithText("3 Antarktis").performClick()
