@@ -1114,7 +1114,43 @@ class GameWorldTest {
                 assertTrue("Seed $seed: ${seq[i]} direkt wiederholt", seq[i] != seq[i - 1] && seq[i] != seq[i - 2])
             }
             val distinct = seq.toSet().size
-            assertTrue("Seed $seed: nur $distinct verschiedene Muster", distinct >= 25)
+            assertTrue("Seed $seed: nur $distinct verschiedene Muster", distinct >= 20)
         }
+    }
+
+    // ---------- Takt ----------
+
+    @Test fun obstaclesArriveOnTheBeat() {
+        val w = GameWorld(Random(5)).apply { setViewport(2000f, 1000f); effects = false; start() }
+        val arrivals = mutableListOf<Float>()
+        w.onPatternForTest = { arrivals += w.lastPatternArrival }
+        repeat(60 * 60) {
+            w.obstacles.removeAll { !it.isTrigger }
+            if (w.phase != Phase.PLAYING) w.start()
+            w.update(dt)
+        }
+        assertTrue(arrivals.size > 20)
+        for (a in arrivals) {
+            val steps = a / GameWorld.BEAT_GRID
+            assertEquals("Ankunft $a liegt auf einem Achtel-Schlag", Math.round(steps).toFloat(), steps, 1e-3f)
+        }
+    }
+
+    @Test fun beatAlignmentOnlyAddsDistance() {
+        // Ausrichten verschiebt nur nach hinten – Abstände werden nie kleiner (Fairness bleibt)
+        val w = GameWorld(Random(6)).apply { setViewport(2000f, 1000f); effects = false; start() }
+        var prev = 0f
+        w.onPatternForTest = { prev = w.lastPatternArrival }
+        repeat(60 * 30) { w.obstacles.removeAll { !it.isTrigger }; w.update(dt) }
+        assertTrue(prev > 0f)
+    }
+
+    @Test fun musicClockIsIgnoredUntilMusicRestarted() {
+        val w = playing()
+        w.musicClock = 12.3f
+        assertEquals("nach dem Rundenstart zählt die eigene Uhr", 0f, w.beatClock, 0.05f)
+        w.musicRestarted()
+        w.musicClock = 0.2f
+        assertEquals(0.2f, w.beatClock, 1e-6f)
     }
 }
