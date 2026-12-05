@@ -83,12 +83,14 @@ object Synth {
     // ---------------- Soundeffekte ----------------
 
     fun sfx(s: Sfx): ShortArray = extraSfx(s) ?: when (s) {
-        Sfx.JUMP -> Buffer(0.16).apply {
-            tone(0.0, 0.16, 0.45, { t -> 320.0 + 2600.0 * t }, { square(it, 0.25) }, decay = 0.12)
+        // Sprünge sind gestimmte Töne (A5 / E6) – die Oberfläche passt die Tonhöhe an den laufenden Akkord an
+        Sfx.JUMP -> Buffer(0.22).apply {
+            tone(0.0, 0.22, 0.4, { t -> noteHz(81) * (1 + 0.06 * exp(-t * 40)) }, { square(it, 0.25) }, decay = 0.16)
+            tone(0.0, 0.22, 0.18, { noteHz(93) }, ::triangle, decay = 0.1)
         }.toPcm()
-        Sfx.DOUBLE_JUMP -> Buffer(0.18).apply {
-            tone(0.0, 0.18, 0.4, { t -> 560.0 + 3200.0 * t }, { square(it, 0.125) }, decay = 0.14)
-            tone(0.0, 0.18, 0.2, { t -> 1120.0 + 6400.0 * t }, ::triangle, decay = 0.1)
+        Sfx.DOUBLE_JUMP -> Buffer(0.24).apply {
+            tone(0.0, 0.24, 0.38, { t -> noteHz(88) * (1 + 0.06 * exp(-t * 40)) }, { square(it, 0.125) }, decay = 0.18)
+            tone(0.0, 0.24, 0.18, { noteHz(100) }, ::triangle, decay = 0.12)
         }.toPcm()
         Sfx.COIN -> Buffer(0.22).apply {
             tone(0.0, 0.06, 0.35, { 988.0 }, { square(it, 0.5) })

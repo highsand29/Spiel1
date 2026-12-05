@@ -32,7 +32,7 @@ class GameWorld(private val random: Random = Random.Default) {
 
     /** Ereignisse für die Oberfläche (Sound, Vibration, Speichern). */
     enum class Event {
-        NEW_GAME, JUMP, DOUBLE_JUMP, COIN, BIG_COIN, CRASH, GAME_OVER, CHECKPOINT, EXTRA_LIFE, LEVEL_UP,
+        NEW_GAME, RUN_START, JUMP, DOUBLE_JUMP, COIN, BIG_COIN, CRASH, GAME_OVER, CHECKPOINT, EXTRA_LIFE, LEVEL_UP,
         REVERSE, GRAVITY,
         BOSS_APPEAR, BOSS_SHOT, BOSS_HIT, BOSS_DEFEATED, WORLD_CLEAR, WON,
         GOODIE_READY, GOODIE_START, GOODIE_END, SHIELD_SMASH,
@@ -82,6 +82,14 @@ class GameWorld(private val random: Random = Random.Default) {
         PIT(2, 0.1f),         // Abgrund im Boden: drüberspringen
         PIT_WIDE(5, 0.15f),                   // breiter Abgrund: weiter Sprung (Doppelsprung hilft)
         PIT_BLOCK(7, 0.15f),                  // Abgrund, direkt danach ein Block
+        TRIPLE_SMALL(1, 0.05f),               // drei kleine Blöcke im Takt: dreimal kurz hüpfen
+        BLOCK_PLATFORM(3, 0.1f),              // kleiner Block, danach blauer Pfeiler
+        STAIRS_DOWN(4, 0.1f),                 // drei absteigende Blöcke
+        ZIGZAG(4, 0.15f),                     // Block – hängender Pfeiler – Block: hoch, tief, hoch
+        PLATFORM_GAP(5, 0.2f),                // von blauem Pfeiler über einen Abgrund zum nächsten
+        PIT_PLATFORM(6, 0.15f),               // breiter Abgrund mit Trittstein in der Mitte
+        BAR_DOUBLE(6, 0.15f),                 // zwei schwebende Balken mit Lücke dazwischen
+        TOWER_PIT(8, 0.3f),                   // Turm, direkt dahinter ein Abgrund
         /** Versteckte Höhle an der Decke – nur fliegend erreichbar, voller Münzen. Kommt nur beim Fliegen. */
         CAVE(1, 0.1f, onlyWithFlight = true),
     }
@@ -412,6 +420,10 @@ class GameWorld(private val random: Random = Random.Default) {
         goodieTime = 0f
         flightTarget = null
         startShieldTime = if (Extra.START_SHIELD in runExtras) START_SHIELD_TIME else 0f
+        ownBeatClock = 0f
+        waitingForMusicRestart = true
+        musicClock = null
+        emit(Event.RUN_START) // Oberfläche startet die Musik von vorn -> Uhr und Musik laufen gleich
         trail.clear()
         playerY = GROUND_Y - playerSize
         playerVy = 0f
@@ -542,6 +554,7 @@ class GameWorld(private val random: Random = Random.Default) {
         animateView(dt)
         updateGoodie(dt)
         if (startShieldTime > 0f) startShieldTime = max(0f, startShieldTime - dt)
+        ownBeatClock += dt
 
         // Tempo: steigt bis zur Obergrenze des Levels; beim Boss fest
         val target = if (boss != null) BOSS_SPEED else levelMaxSpeed(level)
@@ -931,8 +944,43 @@ class GameWorld(private val random: Random = Random.Default) {
     /** Pro Flug höchstens eine Höhle. */
     private var caveThisFlight = false
 
+    /**
+     * Musik-Uhr in Sekunden (Abspielposition der Musik, von der Oberfläche gesetzt). Ohne Musik zählt
+     * [ownBeatClock] mit. Hindernisse werden so gesetzt, dass sie genau auf einem Achtel-Schlag beim Spieler
+     * ankommen – die Sprünge fallen dadurch in den Takt.
+     */
+    var musicClock: Float? = null
+        set(value) { field = if (waitingForMusicRestart) null else value }
+    private var ownBeatClock = 0f
+    /** Nach dem Start einer Runde: eigene Uhr (ab 0) benutzen, bis die Musik bestätigt von vorn läuft. */
+    private var waitingForMusicRestart = false
+    val beatClock: Float get() = musicClock ?: ownBeatClock
+
+    /** Die Oberfläche hat die Musik nach [Event.RUN_START] neu gestartet – ab jetzt gilt ihre Position. */
+    fun musicRestarted() { waitingForMusicRestart = false }
+    /** Ankunftszeit (Musik-Uhr) des zuletzt gebauten Musters beim Spieler – für Tests. */
+    internal var lastPatternArrival = 0f
+        private set
+
+    /** Verschiebt den nächsten Bauplatz nach hinten, bis das Muster genau auf einem Achtel-Schlag ankommt. */
+    private fun alignToBeat() {
+        val s = effectiveSpeed
+        if (s <= 0f) return
+        val arrival = beatClock + (nextSpawnX - (PLAYER_X + playerSize)) / s
+        val snapped = kotlin.math.ceil(arrival / BEAT_GRID - 1e-4f) * BEAT_GRID
+        nextSpawnX += (snapped - arrival) * s
+        lastPatternArrival = snapped
+    }
+
+    /** Die zuletzt gebauten Muster – die dürfen nicht gleich wiederkommen. */
+    internal val recentPatterns = ArrayDeque<Pattern>()
+
     private fun spawnPattern() {
         val pattern = if (wantsCave()) Pattern.CAVE else pickPattern()
+        alignToBeat()
+        onPatternForTest?.invoke(pattern)
+        recentPatterns.addFirst(pattern)
+        while (recentPatterns.size > NO_REPEAT_WINDOW) recentPatterns.removeLast()
         if (pattern == Pattern.CAVE) caveThisFlight = true
         patternsSinceSpecial = if (pattern.special) 0 else patternsSinceSpecial + 1
         if (pattern.special) lastSpecialGroup = specialGroup(pattern)
@@ -949,10 +997,12 @@ class GameWorld(private val random: Random = Random.Default) {
         val nearBoss = distance > BOSS_DISTANCE - 8f
         // Erst wenn der vorige Wechsel ausgelöst wurde – sonst würde er beim Freiräumen verloren gehen
         val pendingSpecial = obstacles.any { it.isTrigger && !it.used }
-        val unlocked = Pattern.entries.filter {
+        val allowed = Pattern.entries.filter {
             it.minLevel <= level && !it.onlyWithFlight &&
                 (!it.special || (patternsSinceSpecial >= MIN_PATTERNS_BETWEEN_SPECIALS && !nearBoss && !pendingSpecial))
         }
+        // Kein Muster direkt nach sich selbst (auch nicht mit nur einem anderen dazwischen)
+        val unlocked = allowed.filter { it !in recentPatterns }.ifEmpty { allowed }
         val specialsUnlocked = unlocked.filter { it.special }
         val weights = unlocked.map { p ->
             when {
@@ -1144,6 +1194,76 @@ class GameWorld(private val random: Random = Random.Default) {
                 coinList += Coin(x + w - 0.1f, y, value = BIG_COIN_VALUE)
                 x + w
             }
+            Pattern.TRIPLE_SMALL -> {
+                val gap = rnd(0.34f, 0.42f) * max(1f, effectiveSpeed / 1.6f)
+                for (k in 0..2) block(x + k * gap, 0.05f, rnd(0.04f, 0.06f + 0.02f * d))
+                coinRow(x, x + 2 * gap + 0.05f, GROUND_Y - 0.17f, 3)
+                x + 2 * gap + 0.05f
+            }
+            Pattern.BLOCK_PLATFORM -> {
+                val h = rnd(0.05f, 0.08f)
+                block(x, 0.06f, h)
+                val gap = rnd(0.35f, 0.45f)
+                val w = rnd(0.4f, 0.55f)
+                val ph = rnd(0.12f, 0.16f)
+                obstacles += Obstacle.platform(x + 0.06f + gap, w, ph)
+                coinRow(x + 0.06f + gap, x + 0.06f + gap + w, GROUND_Y - ph - 0.04f, 3)
+                x + 0.06f + gap + w
+            }
+            Pattern.STAIRS_DOWN -> {
+                val step = 0.2f - 0.03f * d
+                block(x, 0.06f, 0.16f)
+                block(x + step, 0.06f, 0.11f)
+                block(x + 2 * step, 0.06f, 0.06f)
+                coinList += Coin(x + 0.03f, GROUND_Y - 0.33f)
+                x + 2 * step + 0.06f
+            }
+            Pattern.ZIGZAG -> {
+                val gap = rnd(0.38f, 0.46f)
+                block(x, 0.06f, rnd(0.06f, 0.09f))
+                obstacles += Obstacle.hanging(x + gap, 0.16f, rnd(0.14f, 0.18f))
+                coinList += Coin(x + gap + 0.08f, GROUND_Y - PLAYER_SIZE * 0.6f)
+                block(x + 2 * gap + 0.1f, 0.06f, rnd(0.06f, 0.09f))
+                x + 2 * gap + 0.16f
+            }
+            Pattern.PLATFORM_GAP -> {
+                val h = rnd(0.12f, 0.15f)
+                val w1 = rnd(0.3f, 0.4f)
+                val pitW = rnd(0.22f, 0.3f)
+                val w2 = rnd(0.3f, 0.4f)
+                obstacles += Obstacle.platform(x, w1, h)
+                obstacles += Obstacle.pit(x + w1, pitW)
+                obstacles += Obstacle.platform(x + w1 + pitW, w2, h)
+                coinArc(x + w1 + pitW / 2, GROUND_Y - h - 0.2f)
+                x + w1 + pitW + w2
+            }
+            Pattern.PIT_PLATFORM -> {
+                val pit1 = rnd(0.2f, 0.26f)
+                val stone = rnd(0.12f, 0.16f)
+                val pit2 = rnd(0.2f, 0.26f)
+                obstacles += Obstacle.pit(x, pit1 + stone + pit2)
+                obstacles += Obstacle.platform(x + pit1, stone, 0.08f)
+                coinList += Coin(x + pit1 + stone / 2, GROUND_Y - 0.08f - 0.06f)
+                x + pit1 + stone + pit2
+            }
+            Pattern.BAR_DOUBLE -> {
+                val w1 = rnd(0.25f, 0.35f)
+                val gap = rnd(0.3f, 0.4f)
+                val w2 = rnd(0.25f, 0.35f)
+                obstacles += Obstacle.bar(x, w1)
+                obstacles += Obstacle.bar(x + w1 + gap, w2)
+                coinRow(x, x + w1 + gap + w2, GROUND_Y - PLAYER_SIZE * 0.6f, 4)
+                x + w1 + gap + w2
+            }
+            Pattern.TOWER_PIT -> {
+                val w = rnd(0.06f, 0.08f)
+                block(x, w, rnd(0.24f, 0.27f) * TOWER_SCALE / 0.9f)
+                val gap = rnd(0.5f, 0.6f)
+                val pitW = rnd(0.18f, 0.24f)
+                obstacles += Obstacle.pit(x + w + gap, pitW)
+                coinList += Coin(x + w / 2, GROUND_Y - 0.33f)
+                x + w + gap + pitW
+            }
             Pattern.PLATFORM_HANGING -> {
                 val w = rnd(0.6f, 0.75f)
                 val h = rnd(0.12f, 0.15f)
@@ -1239,6 +1359,8 @@ class GameWorld(private val random: Random = Random.Default) {
         nextSpawnX = 1000f
     }
 
+    internal var onPatternForTest: ((Pattern) -> Unit)? = null
+
     internal fun giveGoodieForTest(g: Goodie) { goodieReady = g }
 
     internal fun setExtrasForTest(extras: Set<Extra>) = applyExtras(extras)
@@ -1308,6 +1430,14 @@ class GameWorld(private val random: Random = Random.Default) {
         const val COINS_PER_LIFE = 10
 
 
+        /** Takt der Spielmusik (112 BPM) – Hindernisse kommen auf Achtel-Schlägen an. */
+        const val MUSIC_BPM = 112f
+        const val BEAT = 60f / MUSIC_BPM
+        const val BEAT_GRID = BEAT / 2f
+
+        /** So viele zuletzt gebaute Muster sind für die nächste Auswahl gesperrt. */
+        const val NO_REPEAT_WINDOW = 2
+
         // Abstand zwischen Hindernis-Mustern (in Sekunden Laufzeit)
         const val GAP_BASE = 0.52f
         const val GAP_DIFFICULTY = 0.2f
@@ -1339,7 +1469,7 @@ class GameWorld(private val random: Random = Random.Default) {
         const val TRAIL_LENGTH = 32
 
         // Welten und Goodies
-        const val WORLD_COUNT = 15
+        const val WORLD_COUNT = 20
         const val COINS_PER_GOODIE = 20
         const val GOODIE_DURATION = 10f
         const val FLY_SPEED = 1.6f

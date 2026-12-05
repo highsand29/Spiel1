@@ -107,6 +107,31 @@ enum class WorldTheme(
         "Brainrot-Chaos", "der Brainrot-König",
         block = Color(0xFFB6FF3A), accent = Color(0xFFFF4CC8),
         skyTop = Color(0xFF1A0A2A), skyBottom = Color(0xFF3A1A5A), ground = Color(0xFF1A0A2A),
+    ),
+    LAVA(
+        "Lavaland", "der Magma-Golem",
+        block = Color(0xFFFFB04A), accent = Color(0xFFFF5A1A),
+        skyTop = Color(0xFF0A0202), skyBottom = Color(0xFF5A140A), ground = Color(0xFF1A0806),
+    ),
+    CHINA(
+        "Drachental", "der Glücksdrache",
+        block = Color(0xFFFF4C4C), accent = Color(0xFFFFD84A),
+        skyTop = Color(0xFF0E1428), skyBottom = Color(0xFF4A3A5A), ground = Color(0xFF3A2A1E),
+    ),
+    TOILET(
+        "Klo-Palast", "der Klopapier-Riese",
+        block = Color(0xFF8CE8FF), accent = Color.White,
+        skyTop = Color(0xFF0E2A3A), skyBottom = Color(0xFF2A5A6A), ground = Color(0xFF2A2A3A),
+    ),
+    SLEEP(
+        "Traumland", "der Wecker",
+        block = Color(0xFFC8B4FF), accent = Color(0xFFFFF0A0),
+        skyTop = Color(0xFF070420), skyBottom = Color(0xFF2A1A5A), ground = Color(0xFF3A2A6A),
+    ),
+    CHRISTMAS(
+        "Weihnachtsdorf", "der Riesen-Schneemann",
+        block = Color(0xFFFF3B4A), accent = Color(0xFF7CFF6A),
+        skyTop = Color(0xFF040A20), skyBottom = Color(0xFF1A2A5A), ground = Color(0xFFF0F6FF),
     );
 
     companion object {
@@ -145,6 +170,11 @@ fun DrawScope.drawThemeLandscape(
         WorldTheme.VILLAGE -> villageSky(stars, u, t, scroll, alpha)
         WorldTheme.STADIUM -> stadiumSky(stars, u, t, scroll, alpha)
         WorldTheme.BRAINROT -> brainrotSky(u, t, scroll, alpha)
+        WorldTheme.LAVA -> lavaSky(u, t, scroll, alpha)
+        WorldTheme.CHINA -> chinaSky(u, t, scroll, alpha)
+        WorldTheme.TOILET -> toiletSky(u, t, scroll, alpha)
+        WorldTheme.SLEEP -> sleepSky(stars, u, t, scroll, alpha)
+        WorldTheme.CHRISTMAS -> christmasSky(stars, u, t, scroll, alpha)
     }
     // Boden
     val groundTop = GROUND_Y * u
@@ -165,6 +195,11 @@ fun DrawScope.drawThemeLandscape(
         WorldTheme.VILLAGE -> villageGround(u, scroll, alpha)
         WorldTheme.STADIUM -> stadiumGround(u, scroll, alpha)
         WorldTheme.BRAINROT -> brainrotGround(u, t, scroll, alpha)
+        WorldTheme.LAVA -> lavaGround(u, t, scroll, alpha)
+        WorldTheme.CHINA -> chinaGround(u, scroll, alpha)
+        WorldTheme.TOILET -> toiletGround(u, scroll, alpha)
+        WorldTheme.SLEEP -> sleepGround(u, scroll, alpha)
+        WorldTheme.CHRISTMAS -> christmasGround(u, scroll, alpha)
     }
 }
 
@@ -696,6 +731,11 @@ fun DrawScope.drawThemeBoss(theme: WorldTheme, b: GameWorld.Boss, x: Float, y: F
         WorldTheme.VILLAGE -> floodlightBoss(look)
         WorldTheme.STADIUM -> trophyBoss(look)
         WorldTheme.BRAINROT -> brainrotBoss(look)
+        WorldTheme.LAVA -> magmaBoss(look)
+        WorldTheme.CHINA -> dragonBoss(look)
+        WorldTheme.TOILET -> paperBoss(look)
+        WorldTheme.SLEEP -> alarmBoss(look)
+        WorldTheme.CHRISTMAS -> snowmanBoss(look)
     }
 
     // Risse: einer pro verlorenem Lebenspunkt

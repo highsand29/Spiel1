@@ -1091,10 +1091,30 @@ class GameWorldTest {
         assertEquals(8, Extra.entries.size)
     }
 
-    @Test fun fifteenWorldsWithOwnLookAndBoss() {
-        assertEquals(15, GameWorld.WORLD_COUNT)
+    @Test fun twentyWorldsWithOwnLookAndBoss() {
+        assertEquals(20, GameWorld.WORLD_COUNT)
         assertEquals(GameWorld.WORLD_COUNT, WorldTheme.entries.size)
         assertEquals(WorldTheme.entries.size, WorldTheme.entries.map { it.title }.toSet().size)
         assertEquals(WorldTheme.entries.size, WorldTheme.entries.map { it.bossName }.toSet().size)
+    }
+
+    // ---------- Abwechslung bei den Hindernissen ----------
+
+    @Test fun noPatternComesTwiceInARowAndManyVariantsAppear() {
+        for (seed in 1..4) {
+            val w = GameWorld(Random(seed)).apply { setViewport(2000f, 1000f); effects = false; start() }
+            val seq = mutableListOf<GameWorld.Pattern>()
+            w.onPatternForTest = { seq += it }
+            while (w.boss == null) {
+                w.obstacles.removeAll { !it.isTrigger }
+                if (w.phase != Phase.PLAYING) break
+                w.update(dt)
+            }
+            for (i in 2 until seq.size) {
+                assertTrue("Seed $seed: ${seq[i]} direkt wiederholt", seq[i] != seq[i - 1] && seq[i] != seq[i - 2])
+            }
+            val distinct = seq.toSet().size
+            assertTrue("Seed $seed: nur $distinct verschiedene Muster", distinct >= 25)
+        }
     }
 }

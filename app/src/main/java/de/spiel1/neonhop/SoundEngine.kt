@@ -65,10 +65,22 @@ class SoundEngine(context: Context) {
         return sfx to music
     }
 
-    fun play(s: Synth.Sfx, volume: Float = 0.8f) {
+    /** [rate] verändert die Tonhöhe (1 = Original, 2 = eine Oktave höher, erlaubt 0,5…2). */
+    fun play(s: Synth.Sfx, volume: Float = 0.8f, rate: Float = 1f) {
         if (muted || paused) return
         val id = sfxIds[s] ?: return // noch nicht geladen
-        pool.play(id, volume, volume, 1, 0, 1f)
+        pool.play(id, volume, volume, 1, 0, rate.coerceIn(0.5f, 2f))
+    }
+
+    /** Abspielposition der Musik in Sekunden – oder null, wenn gerade keine Musik läuft. */
+    fun musicPositionSeconds(): Float? {
+        val p = player ?: return null
+        return runCatching { if (p.isPlaying) p.currentPosition / 1000f else null }.getOrNull()
+    }
+
+    /** Musik von vorn beginnen (beim Start jeder Runde, damit Takt und Hindernisse zusammenpassen). */
+    fun restartMusic() {
+        player?.let { runCatching { it.seekTo(0) } }
     }
 
     /** Wechselt die Hintergrundmusik (oder null = Stille). */
@@ -126,6 +138,6 @@ class SoundEngine(context: Context) {
     private companion object {
         const val MUSIC_VOLUME = 0.45f
         /** Erhöhen, wenn sich die Klänge im Synth ändern, damit alte Dateien im Cache ersetzt werden. */
-        const val AUDIO_VERSION = 3
+        const val AUDIO_VERSION = 4
     }
 }

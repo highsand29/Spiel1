@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -214,6 +217,7 @@ fun GameScreen(
                 val dt = if (last == 0L) 0f else (now - last) / 1_000_000_000f
                 last = now
                 world.nextGameExtras = profile.activeExtras()
+                world.musicClock = sound?.musicPositionSeconds()
                 world.update(dt)
                 fun finishRun(won: Boolean) {
                     newRecord = world.score > best
@@ -232,7 +236,7 @@ fun GameScreen(
                 }
                 while (world.events.isNotEmpty()) {
                     val e = world.events.removeFirst()
-                    sfxFor(e)?.let { sound?.play(it) }
+                    sfxFor(e)?.let { sound?.play(it, rate = if (e == Event.JUMP || e == Event.DOUBLE_JUMP) chordRate(world) else 1f) }
                     when (e) {
                         Event.CRASH -> {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -243,6 +247,7 @@ fun GameScreen(
                             finishRun(won = false)
                         }
                         Event.WON -> finishRun(won = true)
+                        Event.RUN_START -> { sound?.restartMusic(); world.musicRestarted() }
                         Event.ABORTED -> finishRun(won = false)
                         Event.WORLD_CLEAR -> {
                             unlockWorld(world.world + 2)
@@ -361,7 +366,19 @@ private fun sfxFor(e: Event): Synth.Sfx? = when (e) {
     Event.GOODIE_START -> Synth.Sfx.POWER_UP
     Event.GOODIE_END -> Synth.Sfx.POWER_DOWN
     Event.SHIELD_SMASH -> Synth.Sfx.SMASH
-    Event.LEVEL_UP, Event.NEW_GAME, Event.ABORTED -> null
+    Event.LEVEL_UP, Event.NEW_GAME, Event.ABORTED, Event.RUN_START -> null
+}
+
+/**
+ * Tonhöhe für Sprungtöne passend zum Akkord, der gerade in der Musik läuft (Grundton des Taktes).
+ * Spielmusik a-Moll: Am–F–C–G, Bossmusik d-Moll: Dm–B♭–Gm–A (Halbtöne relativ zu A).
+ */
+private fun chordRate(w: GameWorld): Float {
+    val boss = w.boss != null
+    val bpm = if (boss) 140f else GameWorld.MUSIC_BPM
+    val bar = ((w.beatClock / (4 * 60f / bpm)).toInt() % 4 + 4) % 4
+    val semis = if (boss) intArrayOf(5, 1, -2, 0)[bar] else intArrayOf(0, -4, 3, -2)[bar]
+    return Math.pow(2.0, semis / 12.0).toFloat()
 }
 
 private fun musicFor(w: GameWorld): Synth.Track? = when (w.phase) {
@@ -478,11 +495,11 @@ private fun Overlay(
 
         when (hud.phase) {
             Phase.MENU -> Column(
-                Modifier.fillMaxSize().padding(top = 40.dp),
+                Modifier.fillMaxSize().padding(top = 34.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text("NEON HOP", color = Cyan, fontSize = 40.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                Text("NEON HOP", color = Cyan, fontSize = 32.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
                 Text(
                     "Tippen = Springen · Halten = höher · 2× = Doppelsprung · ${GameWorld.COINS_PER_GOODIE} Münzen = 1 Goodie",
                     color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center,
@@ -527,7 +544,7 @@ private fun Overlay(
                                     disabledContentColor = Color.Gray,
                                 ),
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
-                                modifier = Modifier.width(132.dp).height(34.dp),
+                                modifier = Modifier.width(132.dp).height(31.dp),
                             ) {
                                 Text(
                                     "${w + 1} ${if (open) theme.title else "???"}",
@@ -654,13 +671,13 @@ private fun ScoresButton(onClick: () -> Unit) {
 }
 
 /** Fängt alle Berührungen ab (für ganzseitige Bildschirme über dem Spiel). */
+/**
+ * Fängt Berührungen ab, damit das Spiel dahinter nicht reagiert. Es wird nur das Aufsetzen des Fingers
+ * verbraucht – Wischbewegungen bleiben frei, sonst könnten scrollbare Inhalte (Shop) nicht scrollen.
+ */
 private fun Modifier.blockTouches() = pointerInput(Unit) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false).consume()
-        do {
-            val e = awaitPointerEvent()
-            e.changes.forEach { it.consume() }
-        } while (e.changes.any { it.pressed })
     }
 }
 
@@ -869,15 +886,7 @@ private fun ShopContent(tab: ShopTab, onTab: (ShopTab) -> Unit, profile: Profile
     Box(
         Modifier
             .fillMaxSize()
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false).consume()
-                    do {
-                        val e = awaitPointerEvent()
-                        e.changes.forEach { it.consume() }
-                    } while (e.changes.any { it.pressed })
-                }
-            }
+            .blockTouches()
     ) {
         Canvas(Modifier.fillMaxSize()) {
             drawRect(Brush.verticalGradient(listOf(Background, Color(0xFF1B0638), Color(0xFF2A0A3A))))
@@ -914,22 +923,26 @@ private fun ShopContent(tab: ShopTab, onTab: (ShopTab) -> Unit, profile: Profile
             Spacer(Modifier.height(10.dp))
             Text(
                 when (tab) {
-                    ShopTab.SKINS -> "${Skin.entries.size} Skins · einmal kaufen, jederzeit tragen · seitlich wischen für mehr →"
-                    ShopTab.TRAILS -> "${Trail.entries.size} Schweife · einmal kaufen, jederzeit wählen · seitlich wischen für mehr →"
-                    ShopTab.EXTRAS -> "${Extra.entries.size} Extras · gelten für die nächsten ${Profile.GAMES_PER_EXTRA} Spiele · nochmal kaufen verlängert →"
+                    ShopTab.SKINS -> "${Skin.entries.size} Skins · einmal kaufen, jederzeit tragen · nach oben wischen für mehr"
+                    ShopTab.TRAILS -> "${Trail.entries.size} Schweife · einmal kaufen, jederzeit wählen · nach oben wischen für mehr"
+                    ShopTab.EXTRAS -> "${Extra.entries.size} Extras · gelten für die nächsten ${Profile.GAMES_PER_EXTRA} Spiele · nochmal kaufen verlängert"
                 },
                 color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp, fontFamily = FontFamily.Monospace,
             )
-            Spacer(Modifier.height(10.dp))
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
+            Spacer(Modifier.height(8.dp))
+            // Raster, das man nach oben/unten scrollt und sich der Bildschirmgröße anpasst – so ist jede Karte
+            // erreichbar, auch auf niedrigen Bildschirmen oder mit großer Systemschrift.
+            // Eigener Scroll-Zustand je Abteilung (key), damit Compose beim Wechsel alles frisch aufbaut
+            // (gleiche Absicherung wie gegen den früheren Absturz beim Klick auf "Extras").
+            key(tab) { LazyVerticalGrid(
+                columns = GridCells.Adaptive(150.dp),
+                modifier = Modifier.fillMaxWidth().weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp),
             ) {
-                // Eindeutige Schlüssel je Abteilung und Artikel: Beim Wechsel der Abteilung baut Compose die Karten
-                // neu auf, statt Zustände fremder Karten wiederzuverwenden (das führte beim Klick auf "Extras"
-                // zu einem Absturz, weil die Extras-Karten anders aufgebaut sind).
-                key(tab) { when (tab) {
-                    ShopTab.SKINS -> for (sk in Skin.entries) key(sk) {
+                when (tab) {
+                    ShopTab.SKINS -> items(Skin.entries, key = { it.name }) { sk ->
                         val owned = sk in profile.ownedSkins
                         ShopCard(
                             title = sk.title,
@@ -944,7 +957,7 @@ private fun ShopContent(tab: ShopTab, onTab: (ShopTab) -> Unit, profile: Profile
                             onAction = { onChange(if (owned) profile.equipSkin(sk) else profile.buySkin(sk)) },
                         ) { t -> val sz = size.minDimension * 0.55f; drawSkin(sk, Offset((size.width - sz) / 2, (size.height - sz) / 2 + sz * 0.1f), sz, t) }
                     }
-                    ShopTab.TRAILS -> for (tr in Trail.entries) key(tr) {
+                    ShopTab.TRAILS -> items(Trail.entries, key = { it.name }) { tr ->
                         val owned = tr in profile.ownedTrails
                         ShopCard(
                             title = tr.title,
@@ -969,7 +982,7 @@ private fun ShopContent(tab: ShopTab, onTab: (ShopTab) -> Unit, profile: Profile
                             drawSkin(profile.skin, head - Offset(sz / 2, sz / 2), sz, t)
                         }
                     }
-                    ShopTab.EXTRAS -> for (ex in Extra.entries) key(ex) {
+                    ShopTab.EXTRAS -> items(Extra.entries, key = { it.name }) { ex ->
                         val left = profile.gamesLeft(ex)
                         ShopCard(
                             title = ex.title,
@@ -981,8 +994,8 @@ private fun ShopContent(tab: ShopTab, onTab: (ShopTab) -> Unit, profile: Profile
                             onAction = { onChange(profile.buyExtra(ex)) },
                         ) { _ -> drawExtraIcon(ex, Offset(size.width / 2, size.height / 2), size.minDimension * 0.32f) }
                     }
-                } }
-            }
+                }
+            } }
         }
     }
 }
@@ -1014,7 +1027,7 @@ private fun ShopCard(
     }
     Column(
         Modifier
-            .width(150.dp)
+            .fillMaxWidth()
             .height(210.dp)
             .background(Color(0xFF14082A), RoundedCornerShape(16.dp))
             .border(if (state == CardState.EQUIPPED || highlight) 2.dp else 1.dp, border, RoundedCornerShape(16.dp))
