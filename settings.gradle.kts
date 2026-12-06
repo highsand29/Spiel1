@@ -19,3 +19,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "NeonHop"
 include(":app")
+include(":shared")

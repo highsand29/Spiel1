@@ -287,3 +287,34 @@ der kleinste Abstand (den die Fairness-Prüfung testet) bleibt aber gleich.
 Je teurer ein Skin, desto **höher springt** und desto **schneller läuft** er – bis zu +17 % Sprunghöhe und +6 % Tempo
 beim teuersten Skin. Die Werte stehen im Shop auf jeder Karte. Auch mit dem teuersten Skin plus Turbo ist jedes
 Hindernis-Paar schaffbar.
+
+## iPhone-Version
+
+Das Spiel läuft auch auf dem iPhone – **mit genau demselben Code**: Spiellogik, Grafik, Menüs, Shop, Bosse, Musik
+und Sounds liegen im gemeinsamen Modul `shared` (Kotlin + Compose Multiplatform). Neue Funktionen kommen damit
+automatisch auf beide Plattformen.
+
+| Teil | Wo |
+|---|---|
+| Gemeinsames Spiel (Android + iPhone) | `shared/src/commonMain` |
+| Android-Eigenheiten (Speichern, Sound, Zurück-Taste) | `shared/src/androidMain` |
+| iPhone-Eigenheiten (NSUserDefaults, AVAudioPlayer, Einstieg) | `shared/src/iosMain` |
+| Android-App (Activity, Icon, Play Store) | `app` |
+| iPhone-App (dünne SwiftUI-Hülle, Icon, Info.plist) | `iosApp` |
+
+**Bauen ohne eigenen Mac:** Bei jedem Push baut GitHub Actions (`.github/workflows/ios.yml`) die iPhone-App auf einem
+Mac in der Cloud, startet sie im iPhone-Simulator und lädt einen Screenshot und die Simulator-App als Artefakt
+`neonhop-ios` hoch.
+
+**Mit eigenem Mac:** Xcode installieren, dann
+
+```bash
+brew install xcodegen
+cd iosApp && xcodegen generate && open NeonHop.xcodeproj
+```
+
+und in Xcode auf ▶ drücken (Simulator oder angeschlossenes iPhone; für ein echtes iPhone in Xcode unter
+*Signing & Capabilities* das eigene Apple-Konto wählen).
+
+**App Store:** braucht ein Apple-Entwicklerkonto (99 $/Jahr). Sobald es da ist, kommen Signierung und
+TestFlight-/App-Store-Upload in den Workflow dazu.

@@ -43,7 +43,7 @@ private fun DrawScope.eyeF(center: Offset, eyeR: Float, l: BossLook, iris: Color
 // ---------------------------------------------------------------------
 // Lava: Vulkane, Lavaflüsse, aufsteigende Glut
 // ---------------------------------------------------------------------
-internal fun DrawScope.lavaSky(u: Float, t: Float, scroll: Float, alpha: Float) {
+fun DrawScope.lavaSky(u: Float, t: Float, scroll: Float, alpha: Float) {
     // Vulkane im Hintergrund mit glühendem Krater und Rauch
     val spacing = 1.1f * u
     var x = -pm(scroll * u * 0.15f, spacing) - spacing
@@ -73,7 +73,7 @@ internal fun DrawScope.lavaSky(u: Float, t: Float, scroll: Float, alpha: Float) 
     }
 }
 
-internal fun DrawScope.lavaGround(u: Float, t: Float, scroll: Float, alpha: Float) {
+fun DrawScope.lavaGround(u: Float, t: Float, scroll: Float, alpha: Float) {
     val groundTop = GROUND_Y * u
     // dunkles Gestein mit glühenden Rissen
     drawRect(Color(0xFF1A0806).copy(alpha = alpha), Offset(0f, groundTop), Size(size.width, size.height - groundTop))
@@ -102,7 +102,7 @@ internal fun DrawScope.lavaGround(u: Float, t: Float, scroll: Float, alpha: Floa
 // ---------------------------------------------------------------------
 // China: Nebelberge, Pagoden, rote Laternen, Kirschblüten
 // ---------------------------------------------------------------------
-internal fun DrawScope.chinaSky(u: Float, t: Float, scroll: Float, alpha: Float) {
+fun DrawScope.chinaSky(u: Float, t: Float, scroll: Float, alpha: Float) {
     // große blasse Sonne
     val sun = Offset(size.width * 0.72f, 0.25f * u)
     drawCircle(Color(0xFFFF6A5A).copy(alpha = 0.75f * alpha), 0.13f * u, sun)
@@ -163,7 +163,7 @@ internal fun DrawScope.chinaSky(u: Float, t: Float, scroll: Float, alpha: Float)
     }
 }
 
-internal fun DrawScope.chinaGround(u: Float, scroll: Float, alpha: Float) {
+fun DrawScope.chinaGround(u: Float, scroll: Float, alpha: Float) {
     val groundTop = GROUND_Y * u
     drawRect(Color(0xFF3A2A1E).copy(alpha = alpha), Offset(0f, groundTop), Size(size.width, size.height - groundTop))
     // Steinplatten-Weg mit roter Kante
@@ -179,7 +179,7 @@ internal fun DrawScope.chinaGround(u: Float, scroll: Float, alpha: Float) {
 // ---------------------------------------------------------------------
 // Toiletten: Fliesenwand, Klopapier, Saugglocken, Seifenblasen
 // ---------------------------------------------------------------------
-internal fun DrawScope.toiletSky(u: Float, t: Float, scroll: Float, alpha: Float) {
+fun DrawScope.toiletSky(u: Float, t: Float, scroll: Float, alpha: Float) {
     // Fliesenwand
     val tile = 0.09f * u
     var x = -pm(scroll * u * 0.3f, tile)
@@ -219,7 +219,7 @@ internal fun DrawScope.toiletSky(u: Float, t: Float, scroll: Float, alpha: Float
     }
 }
 
-internal fun DrawScope.toiletGround(u: Float, scroll: Float, alpha: Float) {
+fun DrawScope.toiletGround(u: Float, scroll: Float, alpha: Float) {
     val groundTop = GROUND_Y * u
     // Schachbrett-Fliesen
     val tile = 0.08f * u
@@ -247,7 +247,7 @@ internal fun DrawScope.toiletGround(u: Float, scroll: Float, alpha: Float) {
 // ---------------------------------------------------------------------
 // Schlaf: Nachthimmel mit Mond, Wolken, springende Schäfchen, Zzz
 // ---------------------------------------------------------------------
-internal fun DrawScope.sleepSky(stars: List<Triple<Float, Float, Float>>, u: Float, t: Float, scroll: Float, alpha: Float) {
+fun DrawScope.sleepSky(stars: List<Triple<Float, Float, Float>>, u: Float, t: Float, scroll: Float, alpha: Float) {
     starsF(stars, u, t, scroll * 0.3f, alpha, 0.6f, Color(0xFFFFF6C0))
     // Mondsichel mit Schlafmütze
     val m = Offset(size.width * 0.78f, 0.22f * u)
@@ -286,7 +286,7 @@ internal fun DrawScope.sleepSky(stars: List<Triple<Float, Float, Float>>, u: Flo
     }
 }
 
-internal fun DrawScope.sleepGround(u: Float, scroll: Float, alpha: Float) {
+fun DrawScope.sleepGround(u: Float, scroll: Float, alpha: Float) {
     val groundTop = GROUND_Y * u
     // Bettdecke mit Karomuster
     drawRect(Color(0xFF3A2A6A).copy(alpha = alpha), Offset(0f, groundTop), Size(size.width, size.height - groundTop))
@@ -302,7 +302,7 @@ internal fun DrawScope.sleepGround(u: Float, scroll: Float, alpha: Float) {
 // ---------------------------------------------------------------------
 // Weihnachten: verschneites Dorf, Tannen mit Lichterketten, Geschenke, Schneefall
 // ---------------------------------------------------------------------
-internal fun DrawScope.christmasSky(stars: List<Triple<Float, Float, Float>>, u: Float, t: Float, scroll: Float, alpha: Float) {
+fun DrawScope.christmasSky(stars: List<Triple<Float, Float, Float>>, u: Float, t: Float, scroll: Float, alpha: Float) {
     starsF(stars, u, t, scroll, alpha * 0.6f, 0.4f)
     // Häuser mit Schneedächern und warmen Fenstern
     val hs = 0.5f * u
@@ -356,7 +356,7 @@ internal fun DrawScope.christmasSky(stars: List<Triple<Float, Float, Float>>, u:
     }
 }
 
-internal fun DrawScope.christmasGround(u: Float, scroll: Float, alpha: Float) {
+fun DrawScope.christmasGround(u: Float, scroll: Float, alpha: Float) {
     val groundTop = GROUND_Y * u
     drawRect(Brush.verticalGradient(listOf(Color(0xFFF0F6FF), Color(0xFFB8C8E8)), startY = groundTop, endY = size.height), Offset(0f, groundTop), Size(size.width, size.height - groundTop), alpha = alpha)
     // Geschenke im Schnee
@@ -379,7 +379,7 @@ internal fun DrawScope.christmasGround(u: Float, scroll: Float, alpha: Float) {
 // ---------------------------------------------------------------------
 
 /** Lava: der Magma-Golem – glühender Felsklumpen mit Lavaadern, tropft. */
-internal fun DrawScope.magmaBoss(l: BossLook) {
+fun DrawScope.magmaBoss(l: BossLook) {
     val c = l.c; val r = l.r; val t = l.t
     val rock = Path()
     for (k in 0 until 9) {
@@ -404,7 +404,7 @@ internal fun DrawScope.magmaBoss(l: BossLook) {
 }
 
 /** China: der Glücksdrache – roter Drachenkopf mit goldenen Hörnern und wehenden Barteln. */
-internal fun DrawScope.dragonBoss(l: BossLook) {
+fun DrawScope.dragonBoss(l: BossLook) {
     val c = l.c; val r = l.r; val t = l.t
     // Schlängelnder Körper hinter dem Kopf
     val body = Path()
@@ -437,7 +437,7 @@ internal fun DrawScope.dragonBoss(l: BossLook) {
 }
 
 /** Toiletten: der Klopapier-Riese – eine riesige Rolle, die sich abrollt. */
-internal fun DrawScope.paperBoss(l: BossLook) {
+fun DrawScope.paperBoss(l: BossLook) {
     val c = l.c; val r = l.r; val t = l.t
     // abgerolltes Papier flattert nach links
     val strip = Path().apply {
@@ -466,7 +466,7 @@ internal fun DrawScope.paperBoss(l: BossLook) {
 }
 
 /** Schlaf: der Wecker – klingelt und hüpft, bevor er schießt. */
-internal fun DrawScope.alarmBoss(l: BossLook) {
+fun DrawScope.alarmBoss(l: BossLook) {
     val c = l.c; val r = l.r; val t = l.t
     val ring = l.charge > 0f
     val jiggle = if (ring) sin(t * 60f) * r * 0.06f else 0f
@@ -497,7 +497,7 @@ internal fun DrawScope.alarmBoss(l: BossLook) {
 }
 
 /** Weihnachten: der Riesen-Schneemann – mit Zylinder, Karottennase und Schal. */
-internal fun DrawScope.snowmanBoss(l: BossLook) {
+fun DrawScope.snowmanBoss(l: BossLook) {
     val c = l.c; val r = l.r; val t = l.t
     // Körperkugeln
     drawCircle(Color(0xFFF0F6FF).copy(alpha = l.flicker), r * 0.75f, c + Offset(0f, r * 0.55f))

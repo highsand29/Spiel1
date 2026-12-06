@@ -655,7 +655,7 @@ class GameWorld(private val random: Random = Random.Default) {
             playerY = floor
             playerVy = 0f
             jumpsUsed = if (isFlying) maxJumps else 0
-            rotation = (Math.round(rotation / 90f) * 90f) % 360f
+            rotation = (kotlin.math.round(rotation / 90f) * 90f) % 360f
         } else {
             rotation = (rotation + 360f * dt * 1.4f) % 360f
         }
@@ -1040,7 +1040,7 @@ class GameWorld(private val random: Random = Random.Default) {
     /** Die Oberfläche hat die Musik nach [Event.RUN_START] neu gestartet – ab jetzt gilt ihre Position. */
     fun musicRestarted() { waitingForMusicRestart = false }
     /** Ankunftszeit (Musik-Uhr) des zuletzt gebauten Musters beim Spieler – für Tests. */
-    internal var lastPatternArrival = 0f
+    var lastPatternArrival = 0f
         private set
 
     /** Verschiebt den nächsten Bauplatz nach hinten, bis das Muster genau auf einem Achtel-Schlag ankommt. */
@@ -1054,7 +1054,7 @@ class GameWorld(private val random: Random = Random.Default) {
     }
 
     /** Die zuletzt gebauten Muster – die dürfen nicht gleich wiederkommen. */
-    internal val recentPatterns = ArrayDeque<Pattern>()
+    val recentPatterns = ArrayDeque<Pattern>()
 
     private fun spawnPattern() {
         val pattern = if (wantsCave()) Pattern.CAVE else pickPattern()
@@ -1110,7 +1110,7 @@ class GameWorld(private val random: Random = Random.Default) {
      * Am Anfang kommen vor allem die einfachen Muster, am Ende vor allem die schweren: Gewicht ist am größten,
      * wenn die Schwierigkeit des Musters (Freischalt-Level) zum Fortschritt im Level passt.
      */
-    internal fun difficultyWeight(p: Pattern, level: Int): Float {
+    fun difficultyWeight(p: Pattern, level: Int): Float {
         val progress = (level - 1f) / (MAX_LEVEL - 1f)
         val hardness = (p.minLevel - 1f) / (HARDEST_PATTERN_LEVEL - 1f)
         val d = hardness - progress
@@ -1471,12 +1471,12 @@ class GameWorld(private val random: Random = Random.Default) {
     // ---------- Partikel ----------
 
     /** Partikeleffekte (in Tests abschaltbar, damit Simulationen schneller laufen). */
-    internal var effects = true
+    var effects = true
 
     private fun burst(x: Float, y: Float, count: Int, hue: Int, power: Float = 1f) {
         if (!effects) return
         repeat(count) {
-            val angle = random.nextFloat() * (2 * Math.PI).toFloat()
+            val angle = random.nextFloat() * (2 * PI).toFloat()
             val v = (0.1f + random.nextFloat() * 0.35f) * power
             val life = 0.3f + random.nextFloat() * 0.5f
             particles += Particle(
@@ -1502,15 +1502,15 @@ class GameWorld(private val random: Random = Random.Default) {
 
     // ---------- Testhilfen ----------
 
-    internal fun placeObstacleForTest(o: Obstacle) {
+    fun placeObstacleForTest(o: Obstacle) {
         obstacles.clear(); coinList.clear(); obstacles += o; nextSpawnX = 1000f
     }
 
     /** Wie [placeObstacleForTest], aber ohne vorher aufzuräumen. */
-    internal fun addObstacleForTest(o: Obstacle) { obstacles += o }
+    fun addObstacleForTest(o: Obstacle) { obstacles += o }
 
     /** Legt Muster mit dem kleinstmöglichen Abstand hintereinander (schlimmster Fall). */
-    internal fun placePatternsForTest(
+    fun placePatternsForTest(
         patterns: List<Pattern>,
         atLevel: Int,
         startX: Float = PLAYER_X + 0.8f,
@@ -1530,7 +1530,7 @@ class GameWorld(private val random: Random = Random.Default) {
      * Startet den Bosskampf in Welt [inWorld] mit [hp] Lebenspunkten und legt zwei Schüsse so, wie sie im Spiel
      * im Abstand von einer Sekunde ankommen: der erste ist schon eine Sekunde unterwegs, der zweite kommt gerade heraus.
      */
-    internal fun placeBossShotsForTest(first: BossShot, second: BossShot?, hp: Int, inWorld: Int) {
+    fun placeBossShotsForTest(first: BossShot, second: BossShot?, hp: Int, inWorld: Int) {
         obstacles.clear(); coinList.clear()
         world = inWorld
         setDistanceForTest(BOSS_DISTANCE)
@@ -1547,39 +1547,39 @@ class GameWorld(private val random: Random = Random.Default) {
         nextSpawnX = 1000f
     }
 
-    internal fun setWorldForTest(w: Int) { world = w }
+    fun setWorldForTest(w: Int) { world = w }
 
-    internal fun startBossForTest() {
+    fun startBossForTest() {
         setDistanceForTest(BOSS_DISTANCE - 0.01f)
         obstacles.clear(); coinList.clear()
         nextSpawnX = 1000f
     }
 
-    internal var onPatternForTest: ((Pattern) -> Unit)? = null
+    var onPatternForTest: ((Pattern) -> Unit)? = null
 
-    internal fun giveGoodieForTest(g: Goodie) { goodieReady = g }
+    fun giveGoodieForTest(g: Goodie) { goodieReady = g }
 
-    internal fun setExtrasForTest(extras: Set<Extra>) = applyExtras(extras)
+    fun setExtrasForTest(extras: Set<Extra>) = applyExtras(extras)
 
-    internal fun setDistanceForTest(d: Float) {
+    fun setDistanceForTest(d: Float) {
         distance = d
         maxDistance = max(maxDistance, d)
         checkpointDistance = floor(d / CHECKPOINT_DISTANCE) * CHECKPOINT_DISTANCE
     }
 
-    internal class Snapshot(
+    class Snapshot(
         val playerY: Float, val playerVy: Float, val jumpsUsed: Int, val speed: Float,
         val distance: Float, val obstacles: List<Obstacle>, val phase: Phase, val lives: Int,
         val mirrored: Boolean, val cameraOffset: Float, val nextSpawnX: Float,
         val gravityFlipped: Boolean,
     )
 
-    internal fun snapshot() = Snapshot(
+    fun snapshot() = Snapshot(
         playerY, playerVy, jumpsUsed, speed, distance, obstacles.map { it.copy() }, phase, lives,
         mirrored, cameraOffset, nextSpawnX, gravityFlipped,
     )
 
-    internal fun restore(s: Snapshot) {
+    fun restore(s: Snapshot) {
         playerY = s.playerY; playerVy = s.playerVy; jumpsUsed = s.jumpsUsed; speed = s.speed
         distance = s.distance; phase = s.phase; lives = s.lives
         mirrored = s.mirrored; cameraOffset = s.cameraOffset; nextSpawnX = s.nextSpawnX

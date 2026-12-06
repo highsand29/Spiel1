@@ -497,7 +497,7 @@ private fun DrawScope.blockSky(u: Float, t: Float, scroll: Float, alpha: Float) 
         while (x < size.width + step) {
             // sanfte, stufige Hügel statt zufälliger Säulen
             val col = ((x + scroll * u * speed) / step).toInt() + layer * 17
-            val tiles = (3f + 2.2f * sin(col * 0.35f) + 1.3f * sin(col * 0.11f + 1f)).let { Math.round(it).coerceAtLeast(1) }
+            val tiles = (3f + 2.2f * sin(col * 0.35f) + 1.3f * sin(col * 0.11f + 1f)).let { kotlin.math.round(it).toInt().coerceAtLeast(1) }
             val h = tiles * step * (if (layer == 0) 0.9f else 0.55f)
             val top = GROUND_Y * u - h
             drawRect(color.copy(alpha = alpha), Offset(x, top), Size(step, h))

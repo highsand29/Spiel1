@@ -53,7 +53,7 @@ private fun DrawScope.pitch(u: Float, scroll: Float, alpha: Float, dark: Color, 
 // ---------------------------------------------------------------------
 
 /** Blocksturz: Spielfeld-Gitter, bunte Blockformen stapeln sich, eine fällt gerade. */
-internal fun DrawScope.blockfallSky(u: Float, t: Float, scroll: Float, alpha: Float) {
+fun DrawScope.blockfallSky(u: Float, t: Float, scroll: Float, alpha: Float) {
     val cell = 0.05f * u
     val colors = listOf(Color(0xFF29F0FF), Color(0xFFFF4CC8), Color(0xFFFFE14A), Color(0xFF7CFF6A), Color(0xFFFF7A1A), Color(0xFFB45CFF))
     // Gitter im Hintergrund
@@ -96,7 +96,7 @@ internal fun DrawScope.blockfallSky(u: Float, t: Float, scroll: Float, alpha: Fl
     }
 }
 
-internal fun DrawScope.blockfallGround(u: Float, scroll: Float, alpha: Float) {
+fun DrawScope.blockfallGround(u: Float, scroll: Float, alpha: Float) {
     val groundTop = GROUND_Y * u
     val cell = 0.05f * u
     var x = -pm(scroll * u, cell)
@@ -112,7 +112,7 @@ internal fun DrawScope.blockfallGround(u: Float, scroll: Float, alpha: Float) {
 }
 
 /** Palmen-Metropole: Sonnenuntergang, Hochhäuser mit Fenstern, Palmen, Neonschilder. */
-internal fun DrawScope.metroSky(u: Float, t: Float, scroll: Float, alpha: Float) {
+fun DrawScope.metroSky(u: Float, t: Float, scroll: Float, alpha: Float) {
     val sun = Offset(size.width * 0.5f, GROUND_Y * u - 0.12f * u)
     drawCircle(Brush.radialGradient(listOf(Color(0xFFFFB04A).copy(alpha = 0.6f * alpha), Color.Transparent), sun, 0.55f * u), 0.55f * u, sun)
     drawCircle(Brush.verticalGradient(listOf(Color(0xFFFFE08A), Color(0xFFFF5CAA)), startY = sun.y - 0.18f * u, endY = sun.y + 0.18f * u), 0.18f * u, sun, alpha = alpha)
@@ -165,7 +165,7 @@ internal fun DrawScope.metroSky(u: Float, t: Float, scroll: Float, alpha: Float)
     }
 }
 
-internal fun DrawScope.metroGround(u: Float, t: Float, scroll: Float, alpha: Float) {
+fun DrawScope.metroGround(u: Float, t: Float, scroll: Float, alpha: Float) {
     val groundTop = GROUND_Y * u
     drawRect(Color(0xFF14101E).copy(alpha = alpha), Offset(0f, groundTop), Size(size.width, size.height - groundTop))
     // Straße mit Mittelstreifen und Lichtspuren
@@ -182,7 +182,7 @@ internal fun DrawScope.metroGround(u: Float, t: Float, scroll: Float, alpha: Flo
 }
 
 /** Kartrennbahn: Tribüne, Zielflaggen-Banner, Reifenstapel, Asphalt mit Randstein. */
-internal fun DrawScope.kartSky(u: Float, t: Float, scroll: Float, alpha: Float) {
+fun DrawScope.kartSky(u: Float, t: Float, scroll: Float, alpha: Float) {
     // Wolken
     for (k in 0 until 4) {
         val x = pm(k * 0.7f * u - scroll * u * 0.05f, size.width + 0.5f * u) - 0.25f * u
@@ -225,7 +225,7 @@ internal fun DrawScope.kartSky(u: Float, t: Float, scroll: Float, alpha: Float) 
     }
 }
 
-internal fun DrawScope.kartGround(u: Float, scroll: Float, alpha: Float) {
+fun DrawScope.kartGround(u: Float, scroll: Float, alpha: Float) {
     val groundTop = GROUND_Y * u
     drawRect(Color(0xFF2A2A30).copy(alpha = alpha), Offset(0f, groundTop), Size(size.width, size.height - groundTop))
     // rot-weißer Randstein
@@ -243,7 +243,7 @@ internal fun DrawScope.kartGround(u: Float, scroll: Float, alpha: Float) {
 }
 
 /** Ententeich: Wasser mit Wellen, Schilf, Seerosen, schwimmende Gummienten, Holzsteg als Boden. */
-internal fun DrawScope.pondSky(u: Float, t: Float, scroll: Float, alpha: Float) {
+fun DrawScope.pondSky(u: Float, t: Float, scroll: Float, alpha: Float) {
     val moon = Offset(size.width * 0.78f, 0.18f * u)
     drawCircle(Color(0xFFFFF6D0).copy(alpha = 0.25f * alpha), 0.12f * u, moon)
     drawCircle(Color(0xFFFFF6D0).copy(alpha = 0.9f * alpha), 0.06f * u, moon)
@@ -284,7 +284,7 @@ internal fun DrawScope.pondSky(u: Float, t: Float, scroll: Float, alpha: Float) 
     }
 }
 
-internal fun DrawScope.pondGround(u: Float, scroll: Float, alpha: Float) {
+fun DrawScope.pondGround(u: Float, scroll: Float, alpha: Float) {
     val groundTop = GROUND_Y * u
     drawRect(Color(0xFF5A3A1E).copy(alpha = alpha), Offset(0f, groundTop), Size(size.width, size.height - groundTop))
     val plank = 0.14f * u
@@ -298,7 +298,7 @@ internal fun DrawScope.pondGround(u: Float, scroll: Float, alpha: Float) {
 }
 
 /** Dorfsportplatz: Flutlichtmasten, Vereinsheim, Werbebanden, Rasen mit Linien. */
-internal fun DrawScope.villageSky(stars: List<Triple<Float, Float, Float>>, u: Float, t: Float, scroll: Float, alpha: Float) {
+fun DrawScope.villageSky(stars: List<Triple<Float, Float, Float>>, u: Float, t: Float, scroll: Float, alpha: Float) {
     stars(stars, u, t, scroll, alpha * 0.7f, 0.4f)
     // Vereinsheim
     val hx = size.width * 0.15f - pm(scroll * u * 0.15f, size.width + 0.6f * u) + size.width
@@ -332,10 +332,10 @@ internal fun DrawScope.villageSky(stars: List<Triple<Float, Float, Float>>, u: F
     }
 }
 
-internal fun DrawScope.villageGround(u: Float, scroll: Float, alpha: Float) = pitch(u, scroll, alpha, Color(0xFF1E5A2A), Color(0xFF247034))
+fun DrawScope.villageGround(u: Float, scroll: Float, alpha: Float) = pitch(u, scroll, alpha, Color(0xFF1E5A2A), Color(0xFF247034))
 
 /** Meisterstadion: großer Stadionring mit roten Lichtbändern, Fanblöcke mit Fahnen, Feuerwerk. */
-internal fun DrawScope.stadiumSky(stars: List<Triple<Float, Float, Float>>, u: Float, t: Float, scroll: Float, alpha: Float) {
+fun DrawScope.stadiumSky(stars: List<Triple<Float, Float, Float>>, u: Float, t: Float, scroll: Float, alpha: Float) {
     stars(stars, u, t, scroll, alpha * 0.5f, 0.3f)
     // Stadion-Schale
     val top = GROUND_Y * u - 0.42f * u
@@ -374,10 +374,10 @@ internal fun DrawScope.stadiumSky(stars: List<Triple<Float, Float, Float>>, u: F
     }
 }
 
-internal fun DrawScope.stadiumGround(u: Float, scroll: Float, alpha: Float) = pitch(u, scroll, alpha, Color(0xFF175A26), Color(0xFF1E6E30))
+fun DrawScope.stadiumGround(u: Float, scroll: Float, alpha: Float) = pitch(u, scroll, alpha, Color(0xFF175A26), Color(0xFF1E6E30))
 
 /** Brainrot-Chaos: wechselnde Farben, Glupschaugen-Wolken, tanzende Pylonen mit Sonnenbrillen, Glitch-Streifen. */
-internal fun DrawScope.brainrotSky(u: Float, t: Float, scroll: Float, alpha: Float) {
+fun DrawScope.brainrotSky(u: Float, t: Float, scroll: Float, alpha: Float) {
     // Farbverlauf, dessen Farbton langsam wandert
     val h = (t * 20f) % 360f
     drawRect(Brush.verticalGradient(listOf(Color.hsv(h, 0.6f, 0.25f), Color.hsv((h + 80f) % 360f, 0.7f, 0.45f)), endY = GROUND_Y * u), alpha = alpha)
@@ -415,7 +415,7 @@ internal fun DrawScope.brainrotSky(u: Float, t: Float, scroll: Float, alpha: Flo
     }
 }
 
-internal fun DrawScope.brainrotGround(u: Float, t: Float, scroll: Float, alpha: Float) {
+fun DrawScope.brainrotGround(u: Float, t: Float, scroll: Float, alpha: Float) {
     val groundTop = GROUND_Y * u
     val cell = 0.08f * u
     var x = -pm(scroll * u, cell * 2) - cell * 2
@@ -445,7 +445,7 @@ private fun DrawScope.bossEye(center: Offset, eyeR: Float, l: BossLook, iris: Co
 }
 
 /** Blocksturz: der Block-Turm – gestapelte bunte Blöcke, die wackeln. */
-internal fun DrawScope.blockTowerBoss(l: BossLook) {
+fun DrawScope.blockTowerBoss(l: BossLook) {
     val c = l.c; val r = l.r; val t = l.t
     val cell = r * 0.5f
     val colors = listOf(Color(0xFF29F0FF), Color(0xFFFF4CC8), Color(0xFFFFE14A), Color(0xFF7CFF6A), Color(0xFFFF7A1A), Color(0xFFB45CFF))
@@ -462,7 +462,7 @@ internal fun DrawScope.blockTowerBoss(l: BossLook) {
 }
 
 /** Palmen-Metropole: der Kampfhubschrauber mit Rotor und Suchscheinwerfer. */
-internal fun DrawScope.helicopterBoss(l: BossLook) {
+fun DrawScope.helicopterBoss(l: BossLook) {
     val c = l.c; val r = l.r; val t = l.t
     // Suchscheinwerfer
     drawPath(Path().apply { moveTo(c.x - r * 0.6f, c.y + r * 0.3f); lineTo(c.x - r * 2.2f, c.y + r * 2.4f); lineTo(c.x - r * 0.9f, c.y + r * 2.4f); close() },
@@ -487,7 +487,7 @@ internal fun DrawScope.helicopterBoss(l: BossLook) {
 }
 
 /** Kartrennbahn: das Turbo-Kart – mit Scheinwerfer-Augen und Auspuff-Flammen. */
-internal fun DrawScope.kartBoss(l: BossLook) {
+fun DrawScope.kartBoss(l: BossLook) {
     val c = l.c; val r = l.r; val t = l.t
     // Auspuff-Flammen
     for (k in 0 until 3) {
@@ -514,7 +514,7 @@ internal fun DrawScope.kartBoss(l: BossLook) {
 }
 
 /** Ententeich: die Riesen-Gummiente – schaukelt auf den Wellen. */
-internal fun DrawScope.duckBoss(l: BossLook) {
+fun DrawScope.duckBoss(l: BossLook) {
     val c = l.c; val r = l.r; val t = l.t
     rotate(sin(t * 2f) * 8f, c) {
         // Körper
@@ -538,7 +538,7 @@ internal fun DrawScope.duckBoss(l: BossLook) {
 }
 
 /** Dorfsportplatz: der Flutlicht-Roboter – Mast-Körper mit Lampenkopf. */
-internal fun DrawScope.floodlightBoss(l: BossLook) {
+fun DrawScope.floodlightBoss(l: BossLook) {
     val c = l.c; val r = l.r; val t = l.t
     // Lichtkegel nach links unten, heller beim Laden
     drawPath(Path().apply { moveTo(c.x - r * 0.6f, c.y - r * 0.4f); lineTo(c.x - r * 2.5f, c.y + r * 2.6f); lineTo(c.x - r * 0.3f, c.y + r * 2.6f); close() },
@@ -561,7 +561,7 @@ internal fun DrawScope.floodlightBoss(l: BossLook) {
 }
 
 /** Meisterstadion: der Meister-Pokal – goldener Pokal mit Henkeln, Konfetti beim Laden. */
-internal fun DrawScope.trophyBoss(l: BossLook) {
+fun DrawScope.trophyBoss(l: BossLook) {
     val c = l.c; val r = l.r; val t = l.t
     val gold = Brush.horizontalGradient(listOf(Color(0xFFB8860B), Color(0xFFFFE08A), Color(0xFFDAA520)), startX = c.x - r, endX = c.x + r)
     // Henkel
@@ -588,7 +588,7 @@ internal fun DrawScope.trophyBoss(l: BossLook) {
 }
 
 /** Brainrot-Chaos: der Brainrot-König – wabbelnder Kopf mit Glupschaugen, Propellermütze und Glitch-Kopien. */
-internal fun DrawScope.brainrotBoss(l: BossLook) {
+fun DrawScope.brainrotBoss(l: BossLook) {
     val c = l.c; val r = l.r; val t = l.t
     fun head(off: Offset, tint: Color?, a: Float) {
         val wob = Path()

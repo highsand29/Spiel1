@@ -1,6 +1,5 @@
 package de.spiel1.neonhop
 
-import java.io.ByteArrayOutputStream
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
@@ -242,14 +241,17 @@ object Synth {
 
     /** Verpackt PCM-Daten als WAV-Datei (RIFF, 16 Bit mono). */
     fun wav(pcm: ShortArray): ByteArray {
-        val out = ByteArrayOutputStream(44 + pcm.size * 2)
-        fun int32(v: Int) { out.write(v and 0xFF); out.write(v shr 8 and 0xFF); out.write(v shr 16 and 0xFF); out.write(v shr 24 and 0xFF) }
-        fun int16(v: Int) { out.write(v and 0xFF); out.write(v shr 8 and 0xFF) }
         val dataBytes = pcm.size * 2
-        out.write("RIFF".toByteArray()); int32(36 + dataBytes); out.write("WAVE".toByteArray())
-        out.write("fmt ".toByteArray()); int32(16); int16(1); int16(1); int32(RATE); int32(RATE * 2); int16(2); int16(16)
-        out.write("data".toByteArray()); int32(dataBytes)
+        val out = ByteArray(44 + dataBytes)
+        var pos = 0
+        fun byte(v: Int) { out[pos++] = v.toByte() }
+        fun int32(v: Int) { byte(v and 0xFF); byte(v shr 8 and 0xFF); byte(v shr 16 and 0xFF); byte(v shr 24 and 0xFF) }
+        fun int16(v: Int) { byte(v and 0xFF); byte(v shr 8 and 0xFF) }
+        fun text(t: String) = t.forEach { byte(it.code) }
+        text("RIFF"); int32(36 + dataBytes); text("WAVE")
+        text("fmt "); int32(16); int16(1); int16(1); int32(RATE); int32(RATE * 2); int16(2); int16(16)
+        text("data"); int32(dataBytes)
         for (s in pcm) int16(s.toInt())
-        return out.toByteArray()
+        return out
     }
 }

@@ -1,8 +1,5 @@
 package de.spiel1.neonhop
 
-import android.content.Context
-import android.content.pm.ApplicationInfo
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -12,7 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.PathEffect
-import android.content.SharedPreferences
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -70,7 +66,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import kotlin.math.max
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -90,6 +85,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.PI
+import kotlin.math.pow
 import de.spiel1.neonhop.GameWorld.Companion.FLIP_SUM
 
 private val Background = Color(0xFF07021A)
@@ -110,7 +106,7 @@ private const val KEY_MUTED = "muted"
 private const val KEY_WORLDS = "worlds_unlocked"
 private const val KEY_SCORES = "highscores"
 
-private fun today(): String = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yy"))
+private fun today(): String = todayString()
 
 /**
  * Alles, was die Anzeige über dem Spielfeld braucht. Weil es eine data class ist,
@@ -166,10 +162,9 @@ fun GameScreen(
     initialHighscores: Highscores? = null,
     initialScoresOpen: Boolean = false,
 ) {
-    val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
-    val stars = remember { List(70) { Triple(Math.random().toFloat(), Math.random().toFloat() * 0.7f, Math.random().toFloat()) } }
+    val prefs = rememberPrefs(PREFS)
+    val stars = remember { List(70) { Triple(kotlin.random.Random.nextFloat(), kotlin.random.Random.nextFloat() * 0.7f, kotlin.random.Random.nextFloat()) } }
 
     var frame by remember { mutableLongStateOf(0L) }
     var hud by remember { mutableStateOf(world.hudState()) }
@@ -188,10 +183,10 @@ fun GameScreen(
     /** Platz des zuletzt beendeten Spiels in der Tabelle (zum Hervorheben), null = nicht drin. */
     var lastRank by remember { mutableStateOf<Int?>(null) }
     // Zurück-Taste: Shop/Tabelle schließen, sonst im Spiel pausieren
-    BackHandler(enabled = shopOpen) { shopOpen = false }
-    BackHandler(enabled = !shopOpen && scoresOpen) { scoresOpen = false }
+    PlatformBackHandler(enabled = shopOpen) { shopOpen = false }
+    PlatformBackHandler(enabled = !shopOpen && scoresOpen) { scoresOpen = false }
     // In Test-Builds sind alle Welten wählbar, im Store nur die schon erreichten
-    val allUnlocked = unlockAllWorlds ?: ((context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0)
+    val allUnlocked = unlockAllWorlds ?: isDebugBuild()
     var worldsUnlocked by remember {
         mutableIntStateOf(if (allUnlocked) GameWorld.WORLD_COUNT else max(1, prefs.getInt(KEY_WORLDS, 1)))
     }
@@ -202,9 +197,8 @@ fun GameScreen(
         }
     }
     var muted by remember { mutableStateOf(prefs.getBoolean(KEY_MUTED, false)) }
-    val sound = remember {
-        if (enableSound) runCatching { SoundEngine(context) }.getOrNull()?.also { it.muted = muted } else null
-    }
+    val sound = rememberGameSound(enableSound)
+    LaunchedEffect(sound) { sound?.muted = muted }
     DisposableEffect(sound) { onDispose { sound?.release() } }
 
     fun save() {
@@ -383,7 +377,7 @@ private fun chordRate(w: GameWorld): Float {
     val bpm = if (boss) 140f else GameWorld.MUSIC_BPM
     val bar = ((w.beatClock / (4 * 60f / bpm)).toInt() % 4 + 4) % 4
     val semis = if (boss) intArrayOf(5, 1, -2, 0)[bar] else intArrayOf(0, -4, 3, -2)[bar]
-    return Math.pow(2.0, semis / 12.0).toFloat()
+    return 2.0.pow(semis / 12.0).toFloat()
 }
 
 private fun musicFor(w: GameWorld): Synth.Track? = when (w.phase) {
@@ -394,7 +388,7 @@ private fun musicFor(w: GameWorld): Synth.Track? = when (w.phase) {
 
 // ---------- Spielstand speichern ----------
 
-private fun loadRun(p: SharedPreferences): GameWorld.SavedRun? {
+private fun loadRun(p: Prefs): GameWorld.SavedRun? {
     if (!p.getBoolean("run_saved", false)) return null
     return GameWorld.SavedRun(
         checkpointDistance = p.getFloat("run_cp", 0f),
@@ -409,7 +403,7 @@ private fun loadRun(p: SharedPreferences): GameWorld.SavedRun? {
     )
 }
 
-private fun storeRun(p: SharedPreferences, run: GameWorld.SavedRun?) {
+private fun storeRun(p: Prefs, run: GameWorld.SavedRun?) {
     val e = p.edit()
     if (run == null) {
         e.putBoolean("run_saved", false)
@@ -452,7 +446,7 @@ private fun Overlay(
     onAbort: () -> Unit,
 ) {
     // Zurück-Taste im Spiel = Pause
-    BackHandler(enabled = hud.phase == Phase.PLAYING) { onPause() }
+    PlatformBackHandler(enabled = hud.phase == Phase.PLAYING) { onPause() }
     Box(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
         // Kleine Anzeigen am Rand – während des Spiels der einzige sichtbare Text.
         if (hud.phase == Phase.PLAYING || hud.phase == Phase.PAUSED) {
@@ -872,7 +866,7 @@ private fun ShopScreen(initialTab: Int, profile: Profile, onChange: (Profile?) -
 
 /** Nur für Tests: zeigt den Shop und wechselt nach [switchAfterMs] in die Abteilung [switchTo] (wie ein Klick). */
 @Composable
-internal fun ShopTabSwitchForTest(profile: Profile, switchTo: Int, switchAfterMs: Long) {
+fun ShopTabSwitchForTest(profile: Profile, switchTo: Int, switchAfterMs: Long) {
     var tab by remember { mutableStateOf(ShopTab.SKINS) }
     LaunchedEffect(Unit) {
         // über die Bildwechsel zählen (delay() läuft in Screenshot-Tests nicht)

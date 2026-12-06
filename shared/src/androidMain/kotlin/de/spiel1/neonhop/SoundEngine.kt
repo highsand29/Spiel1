@@ -18,7 +18,7 @@ import java.io.File
  * Die Klänge werden beim ersten Start vom [Synth] erzeugt und als WAV im Cache abgelegt.
  * Fehler beim Abspielen werden nur protokolliert – das Spiel läuft immer weiter.
  */
-class SoundEngine(context: Context) {
+class SoundEngine(context: Context) : GameSound {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val attrs = AudioAttributes.Builder()
@@ -33,7 +33,7 @@ class SoundEngine(context: Context) {
     private var wantedTrack: Synth.Track? = null
     private var paused = false
 
-    var muted: Boolean = false
+    override var muted: Boolean = false
         set(value) {
             field = value
             if (value) stopMusic() else wantedTrack?.let { playMusic(it) }
@@ -66,25 +66,25 @@ class SoundEngine(context: Context) {
     }
 
     /** [rate] verändert die Tonhöhe (1 = Original, 2 = eine Oktave höher, erlaubt 0,5…2). */
-    fun play(s: Synth.Sfx, volume: Float = 0.8f, rate: Float = 1f) {
+    override fun play(s: Synth.Sfx, volume: Float, rate: Float) {
         if (muted || paused) return
         val id = sfxIds[s] ?: return // noch nicht geladen
         pool.play(id, volume, volume, 1, 0, rate.coerceIn(0.5f, 2f))
     }
 
     /** Abspielposition der Musik in Sekunden – oder null, wenn gerade keine Musik läuft. */
-    fun musicPositionSeconds(): Float? {
+    override fun musicPositionSeconds(): Float? {
         val p = player ?: return null
         return runCatching { if (p.isPlaying) p.currentPosition / 1000f else null }.getOrNull()
     }
 
     /** Musik von vorn beginnen (beim Start jeder Runde, damit Takt und Hindernisse zusammenpassen). */
-    fun restartMusic() {
+    override fun restartMusic() {
         player?.let { runCatching { it.seekTo(0) } }
     }
 
     /** Wechselt die Hintergrundmusik (oder null = Stille). */
-    fun music(track: Synth.Track?) {
+    override fun music(track: Synth.Track?) {
         wantedTrack = track
         if (track == null) { stopMusic(); return }
         if (track != playingTrack && !paused) playMusic(track)
@@ -116,20 +116,20 @@ class SoundEngine(context: Context) {
         playingTrack = null
     }
 
-    fun onPause() {
+    override fun onPause() {
         paused = true
         player?.let { runCatching { if (it.isPlaying) it.pause() } }
         pool.autoPause()
     }
 
-    fun onResume() {
+    override fun onResume() {
         paused = false
         pool.autoResume()
         val p = player
         if (p != null) runCatching { p.start() } else wantedTrack?.let { playMusic(it) }
     }
 
-    fun release() {
+    override fun release() {
         stopMusic()
         pool.release()
         scope.cancel()
@@ -137,7 +137,5 @@ class SoundEngine(context: Context) {
 
     private companion object {
         const val MUSIC_VOLUME = 0.45f
-        /** Erhöhen, wenn sich die Klänge im Synth ändern, damit alte Dateien im Cache ersetzt werden. */
-        const val AUDIO_VERSION = 4
     }
 }

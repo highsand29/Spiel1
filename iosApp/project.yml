@@ -1,0 +1,42 @@
+# Xcode-Projekt für die iPhone-App. Erzeugen mit:  brew install xcodegen && cd iosApp && xcodegen generate
+# Die App ist nur eine dünne Hülle – das ganze Spiel steckt im gemeinsamen Kotlin-Modul ../shared.
+name: NeonHop
+options:
+  bundleIdPrefix: de.spiel1
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  NeonHop:
+    type: application
+    platform: iOS
+    sources:
+      - NeonHop
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.spiel1.neonhop
+        PRODUCT_NAME: NeonHop
+        INFOPLIST_FILE: NeonHop/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        ENABLE_BITCODE: NO
+        CODE_SIGN_STYLE: Automatic
+        FRAMEWORK_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-framework"
+          - "Shared"
+    preBuildScripts:
+      - name: Kotlin-Spiel übersetzen
+        basedOnDependencyAnalysis: false
+        script: |
+          cd "$SRCROOT/.."
+          ./gradlew :shared:embedAndSignAppleFrameworkForXcode
