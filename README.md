@@ -107,20 +107,25 @@ der Figur. Die Fairness-Prüfung läuft auch mit „Schnelligkeit“ und „Mini
 ### Endboss
 
 Nach Level 10 jeder Welt erscheint ihr Endgegner. Er schießt **genau einmal pro Sekunde**. Jeder dritte Schuss
-(ab Welt 5 jeder vierte) ist eine **grüne Kugel**: anspringen, dann fliegt sie zurück und trifft den Boss.
+(ab Welt 11 jeder vierte) ist eine **grüne Kugel**: anspringen, dann fliegt sie zurück und trifft den Boss.
+Ab Welt 3 ist die grüne Kugel **bewacht** (tiefe rote Kugel darunter), sobald der Boss nur noch die Hälfte seiner
+Lebenspunkte hat, ab Welt 11 immer. Wer getroffen wird, beginnt den Kampf von vorn.
 
 | Schuss | ab Welt | Was tun? |
 |---|---|---|
 | rote Kugel tief | 1 | drüberspringen |
 | rote Kugel hoch | 1 | unten bleiben |
-| schnelle Kugel (orange, Feuerschweif) | 2 | früher springen |
-| hüpfende Kugel | 3 | springen, wenn sie unten ist |
-| Tor (tief + hoch übereinander) | 4 | mit einem **kurzen Hüpfer** durch die Lücke |
-| Wellen-Kugel | 5 | Timing an der Welle ausrichten |
+| schnelle Kugel (orange, Feuerschweif) | 1 | früher springen |
+| hüpfende Kugel | 2 | springen, wenn sie unten ist |
+| Tor (tief + hoch übereinander) | 3 | mit einem **kurzen Hüpfer** durch die Lücke |
+| bewachte grüne Kugel | 3 | genau im richtigen Moment springen |
+| Wellen-Kugel | 4 | Timing an der Welle ausrichten |
+| Doppelschuss (zwei tiefe Kugeln) | 5 | weit springen |
+| schnelle hohe Kugel | 7 | rechtzeitig unten bleiben |
 
-**Mit jeder Welt werden die Bosse schwerer:** mehr Lebenspunkte (6 → 9), schnellere Schüsse und neue Schussarten.
-Je angeschlagener ein Boss ist, desto schneller schießt er. Die Fairness-Prüfung testet jede Folge zweier Schüsse
-in jeder Welt.
+**Die Bosse sind sehr schwer und werden mit jeder Welt noch schwerer:** 8 → 15 Lebenspunkte, deutlich schnellere
+Schüsse und mehr Schussarten. Je angeschlagener ein Boss ist, desto schneller schießt er und desto öfter kommen die
+schwierigen Angriffe. Die Fairness-Prüfung testet jede Folge zweier Schüsse in jeder Welt.
 
 Optik: Bosse atmen, wackeln bei Treffern, bekommen pro Treffer einen Riss und rauchen, wenn sie fast besiegt sind.
 Vor dem Schuss zieht sich ein Lade-Ring zusammen, dann folgt ein Mündungsblitz. Der Sieg endet mit einer Explosion

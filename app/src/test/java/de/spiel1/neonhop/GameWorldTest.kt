@@ -1090,12 +1090,39 @@ class GameWorldTest {
         }
     }
 
-    @Test fun eachShotIsASingleObjectExceptTheGate() {
+    @Test fun eachShotHasTheExpectedNumberOfObjects() {
         val w = playing()
+        val two = setOf(GameWorld.BossShot.GATE, GameWorld.BossShot.GUARDED_ORB, GameWorld.BossShot.DOUBLE)
         for (shot in GameWorld.BossShot.entries) {
             w.placeBossShotsForTest(shot, null, 3, 7)
-            assertEquals("$shot", if (shot == GameWorld.BossShot.GATE) 2 else 1, w.obstacles.size)
+            assertEquals("$shot", if (shot in two) 2 else 1, w.obstacles.size)
         }
+    }
+
+    @Test fun bossesAreMuchTougherThanBefore() {
+        // früher: 6–9 Lebenspunkte, Schüsse 0,45–0,94
+        assertTrue(GameWorld.bossMaxHp(0) >= 8)
+        assertTrue(GameWorld.bossMaxHp(GameWorld.WORLD_COUNT - 1) >= 15)
+        val last = GameWorld.WORLD_COUNT - 1
+        assertTrue(GameWorld.bossShotSpeed(last, GameWorld.Boss(GameWorld.bossMaxHp(last))) >= 1.2f)
+    }
+
+    @Test fun lateBossesGuardTheGreenOrb() {
+        val w = GameWorld(Random(3)).apply { setViewport(2000f, 1000f); effects = false }
+        w.start(GameWorld.WORLD_COUNT - 1)
+        w.startBossForTest()
+        var guarded = 0
+        var plain = 0
+        repeat(60 * 15) {
+            val before = w.obstacles.count { it.kind == GameWorld.Kind.ORB }
+            w.obstacles.removeAll { it.kind == GameWorld.Kind.SHOT || it.kind == GameWorld.Kind.ORB }
+            w.update(dt)
+            val orbs = w.obstacles.filter { it.kind == GameWorld.Kind.ORB }
+            if (orbs.isNotEmpty() && before == 0) {
+                if (w.obstacles.any { it.kind == GameWorld.Kind.SHOT && abs(it.x - orbs[0].x) < 0.01f }) guarded++ else plain++
+            }
+        }
+        assertTrue("bewachte Kugeln: $guarded, freie: $plain", guarded >= 2 && plain == 0)
     }
 
     @Test fun bossesGetHarderWithEveryWorld() {

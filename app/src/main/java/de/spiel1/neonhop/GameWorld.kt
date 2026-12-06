@@ -191,11 +191,17 @@ class GameWorld(private val random: Random = Random.Default) {
         ORB(0),     // grün: anspringen -> Treffer
         LOW(0),     // tief: drüberspringen
         HIGH(0),    // hoch: unten bleiben
-        FAST(1),    // tief und viel schneller
-        BOUNCE(3),  // hüpft über den Boden: im richtigen Moment springen
-        GATE(5),    // tief + hoch übereinander: mit kleinem Hüpfer durch die Lücke
-        WAVE(7),    // schwingt auf und ab
+        FAST(0),    // tief und viel schneller
+        BOUNCE(1),  // hüpft über den Boden: im richtigen Moment springen
+        GATE(2),    // tief + hoch übereinander: mit kleinem Hüpfer durch die Lücke
+        GUARDED_ORB(2), // grüne Kugel mit tiefem Schuss darunter: genau im richtigen Moment springen
+        WAVE(3),    // schwingt auf und ab
+        DOUBLE(4),  // zwei tiefe Schüsse dicht hintereinander: weiter Sprung
+        FAST_HIGH(6), // hoch und schnell: rechtzeitig unten bleiben
     }
+
+    /** Grüne Kugeln, mit denen man den Boss treffen kann (keine normalen Angriffe). */
+    private val BossShot.isOrb get() = this == BossShot.ORB || this == BossShot.GUARDED_ORB
 
     var phase = Phase.MENU
         private set
@@ -939,10 +945,15 @@ class GameWorld(private val random: Random = Random.Default) {
     /** Ein Schuss pro Sekunde; jeder [orbEvery]-te ist die grüne Kugel, mit der man den Boss treffen kann. */
     private fun bossShoot(b: Boss) {
         b.attackCount++
-        val shot = if (b.attackCount % orbEvery(world) == 0) BossShot.ORB else {
-            val options = BossShot.entries.filter { it != BossShot.ORB && it.minWorld <= world }
-            // neuere (schwierigere) Arten etwas häufiger, sobald der Boss angeschlagen ist
-            val weights = options.map { 1f + (if (it.minWorld > 0) 0.4f * (b.maxHp - b.hp) / b.maxHp else 0f) }
+        val shot = if (b.attackCount % orbEvery(world) == 0) {
+            // ab Welt 3 ist die grüne Kugel bewacht, sobald der Boss angeschlagen ist (später immer)
+            val guarded = world >= BossShot.GUARDED_ORB.minWorld && (b.hp * 2 <= b.maxHp || world >= WORLD_COUNT / 2)
+            if (guarded) BossShot.GUARDED_ORB else BossShot.ORB
+        } else {
+            val options = BossShot.entries.filter { !it.isOrb && it.minWorld <= world }
+            // schwierigere Arten deutlich häufiger, je weiter die Welt und je angeschlagener der Boss
+            val rage = (b.maxHp - b.hp).toFloat() / b.maxHp
+            val weights = options.map { 1f + it.minWorld * (0.15f + 0.6f * rage) }
             var r = random.nextFloat() * weights.sum()
             options.firstOrNull { o -> r -= weights[options.indexOf(o)]; r <= 0f } ?: options.last()
         }
@@ -967,6 +978,9 @@ class GameWorld(private val random: Random = Random.Default) {
             BossShot.BOUNCE -> ball(GROUND_Y - 0.06f, motion = Motion.BOUNCE)
             BossShot.GATE -> { ball(GROUND_Y - 0.06f); ball(GROUND_Y - 0.26f) }
             BossShot.WAVE -> ball(GROUND_Y - 0.06f, motion = Motion.WAVE)
+            BossShot.GUARDED_ORB -> { ball(GROUND_Y - 0.28f, kind = Kind.ORB, size = 0.07f); ball(GROUND_Y - 0.06f) }
+            BossShot.DOUBLE -> { ball(GROUND_Y - 0.06f); obstacles += Obstacle(x + DOUBLE_SHOT_GAP, 0.06f, GROUND_Y - 0.06f, GROUND_Y, Kind.SHOT, vx = v) }
+            BossShot.FAST_HIGH -> ball(GROUND_Y - 0.17f, speed = v * FAST_SHOT_FACTOR, fast = true)
         }
         updateShotMotion()
     }
@@ -1546,9 +1560,11 @@ class GameWorld(private val random: Random = Random.Default) {
         // Endboss
         const val BOSS_DISTANCE = MAX_LEVEL * LEVEL_DISTANCE // nach Level 10
         /** Lebenspunkte des ersten Bosses; spätere Bosse halten mehr aus. */
-        const val BOSS_HP = 6
+        const val BOSS_HP = 8
         const val BOSS_SPEED = 1.5f
-        const val BOSS_SHOT_SPEED = 0.45f
+        const val BOSS_SHOT_SPEED = 0.6f
+        /** Abstand der beiden Kugeln beim Doppelschuss. */
+        const val DOUBLE_SHOT_GAP = 0.22f
         const val BOSS_BONUS = 2000
         /** Genau eine Sekunde zwischen zwei Schüssen. */
         const val BOSS_SHOT_INTERVAL = 1.0f
@@ -1559,9 +1575,9 @@ class GameWorld(private val random: Random = Random.Default) {
         const val BOUNCE_K = 6f
 
         /** Boss-Schwierigkeit steigt mit jeder Welt: mehr Lebenspunkte … */
-        fun bossMaxHp(world: Int) = BOSS_HP + world * 3 / (WORLD_COUNT - 1)
+        fun bossMaxHp(world: Int) = BOSS_HP + world * 7 / (WORLD_COUNT - 1)
         /** … schnellere Schüsse (auch je angeschlagener der Boss ist) … */
-        fun bossShotSpeed(world: Int, b: Boss) = BOSS_SHOT_SPEED + 0.49f * world / (WORLD_COUNT - 1) + 0.04f * (b.maxHp - b.hp)
+        fun bossShotSpeed(world: Int, b: Boss) = BOSS_SHOT_SPEED + 0.6f * world / (WORLD_COUNT - 1) + 0.05f * (b.maxHp - b.hp)
         /** … und seltener die grüne Kugel. */
         fun orbEvery(world: Int) = if (world < WORLD_COUNT / 2) 3 else 4
 
