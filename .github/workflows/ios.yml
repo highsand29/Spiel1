@@ -31,6 +31,7 @@ jobs:
 
       - name: iPhone-App bauen (Simulator)
         run: |
+          set -o pipefail
           xcodebuild -project iosApp/NeonHop.xcodeproj -scheme NeonHop -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build | tail -n 80
@@ -42,9 +43,10 @@ jobs:
           import json, sys
           d = json.load(sys.stdin)["devices"]
           phones = [x for r, l in d.items() if "iOS" in r for x in l if x["name"].startswith("iPhone")]
-          print(sorted(phones, key=lambda x: x["name"])[-1]["udid"])')
+          pro = [x for x in phones if "Pro" in x["name"] and "Max" not in x["name"]]
+          print(sorted(pro or phones, key=lambda x: x["name"])[-1]["udid"])')
           echo "Simulator: $UDID"
-          xcrun simctl boot "$UDID"
+          xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" build/ios/Build/Products/Debug-iphonesimulator/NeonHop.app
           xcrun simctl launch "$UDID" de.spiel1.neonhop

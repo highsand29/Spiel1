@@ -47,3 +47,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+
+// Das Spiel zeichnet alles im Code und nutzt keine Compose-Ressourcen-Dateien.
+// Der Ressourcen-Abgleich für Xcode wird deshalb nicht gebraucht (und scheitert ohne Ressourcen).
+tasks.matching { it.name == "syncComposeResourcesForIos" }.configureEach { enabled = false }
