@@ -1,5 +1,7 @@
 package de.spiel1.neonhop
 
+import kotlin.math.roundToInt
+
 /**
  * Shop-Katalog und Spielerprofil (Münzkonto, Besitz, Ausrüstung, Extras).
  * Reines Kotlin ohne Android-Abhängigkeiten, damit die Kauflogik getestet werden kann.
@@ -29,6 +31,22 @@ enum class Skin(val title: String, val price: Int) {
     FROG("Frosch", 110),
     PENGUIN("Pinguin", 140),
 }
+
+/** 0 = Standard-Skin, 1 = teuerster Skin. */
+val Skin.power: Float get() = price / Skin.entries.maxOf { it.price }.toFloat()
+/** Teurere Skins springen höher … */
+val Skin.jumpFactor: Float get() = 1f + SKIN_MAX_JUMP_BONUS * power
+/** … und laufen schneller. */
+val Skin.speedFactor: Float get() = 1f + SKIN_MAX_SPEED_BONUS * power
+/** Für den Shop: wie viel höher (Sprunghöhe) und schneller der Skin ist. */
+fun Skin.statsText(): String {
+    if (price == 0) return "Standard"
+    val jump = ((jumpFactor * jumpFactor - 1f) * 100f).roundToInt()
+    val speed = ((speedFactor - 1f) * 100f).roundToInt()
+    return "Sprung +$jump % · Tempo +$speed %"
+}
+const val SKIN_MAX_JUMP_BONUS = 0.08f
+const val SKIN_MAX_SPEED_BONUS = 0.06f
 
 /** Schweif hinter der Spielfigur. Einmal gekauft, jederzeit wählbar. */
 enum class Trail(val title: String, val price: Int) {

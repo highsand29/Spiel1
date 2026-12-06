@@ -91,6 +91,21 @@ class GameWorld(private val random: Random = Random.Default) {
         PIT_PLATFORM(6, 0.15f),               // breiter Abgrund mit Trittstein in der Mitte
         BAR_DOUBLE(6, 0.15f),                 // zwei schwebende Balken mit Lücke dazwischen
         TOWER_PIT(8, 0.3f),                   // Turm, direkt dahinter ein Abgrund
+        // ---- Laufende Wesen passend zur Welt (Rentier, Pinguin, …) – nicht berühren! ----
+        RUNNER(2, 0.15f),                     // rennt einem entgegen
+        RUNNER_BACK(3, 0.15f),                // läuft gemächlich in Laufrichtung mit
+        RUNNER_BLOCK(6, 0.2f),                // Block, dann ein entgegenrennendes Wesen
+        RUNNER_PAIR(7, 0.2f),                 // zwei entgegenrennende Wesen hintereinander
+        RUNNER_PIT(9, 0.25f),                 // Abgrund, dahinter ein entgegenrennendes Wesen
+        // ---- weitere Hindernisse ----
+        LONG_HANGING(2, 0.1f),                // langer hängender Pfeiler: lange unten bleiben
+        HANGING_PAIR(3, 0.1f),                // zwei hängende Pfeiler mit Lücke
+        MID_BLOCK(3, 0.15f),                  // halbhoher Block: voller Sprung
+        BLOCK_TRIO(4, 0.1f),                  // drei mittlere Blöcke im Takt
+        PIT_DOUBLE(5, 0.15f),                 // zwei Abgründe mit schmalem Steg dazwischen
+        PLATFORM_HIGH(5, 0.25f),              // hoher blauer Pfeiler: mit Doppelsprung hinauf
+        STAIRS_PIT(7, 0.2f),                  // zwei Stufen, dann ein Abgrund
+        BLOCK_PIT_BLOCK(8, 0.2f),             // Block – Abgrund – Block
         /** Versteckte Höhle an der Decke – nur fliegend erreichbar, voller Münzen. Kommt nur beim Fliegen. */
         CAVE(1, 0.35f, onlyWithFlight = true),
     }
@@ -109,6 +124,7 @@ class GameWorld(private val random: Random = Random.Default) {
         PIT,        // Abgrund im Boden (kein Hindernis zum Anstoßen – man fällt hinein)
         CAVE,       // Felsboden der versteckten Höhle über dem Bildschirm (fest, aber harmlos)
         CAVE_ZONE,  // unsichtbar: Bereich der Höhle (dort reicht der Flug bis zur Höhlendecke)
+        RUNNER,     // laufendes Wesen (Rentier, Pinguin, …): bewegt sich selbst, tödlich
     }
 
     /** Hindernis als Rechteck: [top]/[bottom] in y. [vx] = Eigengeschwindigkeit (Boss-Geschosse). */
@@ -148,6 +164,8 @@ class GameWorld(private val random: Random = Random.Default) {
             /** Boden der Höhle: Felsplatte unter dem Höhlengang an der Decke. */
             fun caveFloor(x: Float, w: Float) = Obstacle(x, w, CAVE_FLOOR_TOP, CAVE_FLOOR_BOTTOM, Kind.CAVE)
             fun caveZone(x: Float, w: Float) = Obstacle(x, w, CAVE_ROOF, CAVE_FLOOR_BOTTOM, Kind.CAVE_ZONE)
+            /** Laufendes Wesen; [vx] > 0 rennt dem Spieler entgegen, [vx] < 0 läuft in Laufrichtung mit. */
+            fun runner(x: Float, vx: Float) = Obstacle(x, RUNNER_WIDTH, GROUND_Y - RUNNER_HEIGHT, GROUND_Y, Kind.RUNNER, vx = vx)
         }
     }
 
@@ -270,6 +288,9 @@ class GameWorld(private val random: Random = Random.Default) {
     var runExtras: Set<Extra> = emptySet()
         private set
 
+    /** Gewählter Skin: teurere Skins springen höher und laufen schneller (siehe [Skin.jumpFactor]). */
+    var skin: Skin = Skin.NEON
+
     /** Letzte Positionen der Spielfigur (zurückgelegte Strecke, Mitte y) – daraus wird der Schweif gezeichnet. */
     val trail = ArrayDeque<Pair<Float, Float>>()
 
@@ -341,7 +362,7 @@ class GameWorld(private val random: Random = Random.Default) {
 
     /** Tatsächliche Laufgeschwindigkeit (im Schacht etwas langsamer, weil man weniger weit sieht). */
     val effectiveSpeed: Float
-        get() = speed * (if (Extra.TURBO in runExtras) TURBO_FACTOR else 1f)
+        get() = speed * (if (Extra.TURBO in runExtras) TURBO_FACTOR else 1f) * skin.speedFactor
 
     /** Wie weit man nach vorne sieht (logisch). */
     val lookAhead: Float get() = viewWidth
@@ -494,7 +515,7 @@ class GameWorld(private val random: Random = Random.Default) {
         }
         if (isFlying) return false // beim Fliegen steuert der Finger die Höhe
         if (jumpsUsed >= maxJumps) return false
-        playerVy = if (jumpsUsed == 0) -JUMP_VELOCITY else -DOUBLE_JUMP_VELOCITY
+        playerVy = (if (jumpsUsed == 0) -JUMP_VELOCITY else -DOUBLE_JUMP_VELOCITY) * skin.jumpFactor
         jumpsUsed++
         emit(if (jumpsUsed == 1) Event.JUMP else Event.DOUBLE_JUMP)
         burst(PLAYER_X + playerSize / 2, playerY + playerSize, 10, hue = 190)
@@ -665,7 +686,7 @@ class GameWorld(private val random: Random = Random.Default) {
         coinList.removeAll { it.x < -0.3f || it.collected }
 
         if (boss == null) {
-            while (nextSpawnX < lookAhead + 0.5f) spawnPattern()
+            while (nextSpawnX < lookAhead + SPAWN_MARGIN) spawnPattern()
         } else {
             updateBoss(dt)
             if (phase != Phase.PLAYING) return false
@@ -1072,8 +1093,7 @@ class GameWorld(private val random: Random = Random.Default) {
                     val groupSize = specialsUnlocked.count { specialGroup(it) == group }
                     SPECIAL_WEIGHT / groupSize * (if (group == lastSpecialGroup) 0.25f else 1f)
                 }
-                p == Pattern.SINGLE -> max(0.6f, 2.5f - 0.3f * level)
-                else -> 1f + 0.15f * (level - p.minLevel)
+                else -> difficultyWeight(p, level)
             }
         }
         var r = random.nextFloat() * weights.sum()
@@ -1086,13 +1106,40 @@ class GameWorld(private val random: Random = Random.Default) {
 
     private fun specialGroup(p: Pattern) = p
 
+    /**
+     * Am Anfang kommen vor allem die einfachen Muster, am Ende vor allem die schweren: Gewicht ist am größten,
+     * wenn die Schwierigkeit des Musters (Freischalt-Level) zum Fortschritt im Level passt.
+     */
+    internal fun difficultyWeight(p: Pattern, level: Int): Float {
+        val progress = (level - 1f) / (MAX_LEVEL - 1f)
+        val hardness = (p.minLevel - 1f) / (HARDEST_PATTERN_LEVEL - 1f)
+        val d = hardness - progress
+        return 0.25f + 1.5f * exp(-d * d / 0.06f)
+    }
+
     /** Abstand bis zum nächsten Muster: schrumpft mit dem Level, wächst mit dem Tempo. */
     private fun gapAfter(p: Pattern, d: Float, roll: Float): Float {
         val s = effectiveSpeed
         // enger als früher (0,7/0,75): Hindernisse stehen näher beieinander
         val minGap = s * (GAP_BASE - GAP_DIFFICULTY * d + p.extraGap)
-        val extra = s * roll * (GAP_RANDOM - 0.3f * d)
+        val extra = s * roll * (GAP_RANDOM - 0.2f * d)
         return minGap + extra
+    }
+
+    /**
+     * Setzt ein laufendes Wesen so, dass es genau dann beim Spieler ankommt, wann ein stehendes Hindernis an [x]
+     * ankäme (passt so zum Takt und zu den Abständen). Gibt das rechte Ende dieses "stehenden" Platzes zurück.
+     */
+    private fun runnerAt(start: Float, towardPlayer: Boolean): Float {
+        val vx = if (towardPlayer) RUNNER_SPEED else RUNNER_BACK_SPEED
+        val s = effectiveSpeed
+        // nie sichtbar auf dem Bildschirm auftauchen: notfalls etwas später ankommen
+        val earliest = PLAYER_X + (viewWidth + 0.15f - PLAYER_X) * s / (s + vx)
+        val x = max(start, earliest)
+        val x0 = PLAYER_X + (x - PLAYER_X) * (s + vx) / s
+        obstacles += Obstacle.runner(x0, vx)
+        coinArc(x + RUNNER_WIDTH / 2, GROUND_Y - RUNNER_HEIGHT - 0.14f)
+        return x + RUNNER_WIDTH
     }
 
     private fun coinRow(from: Float, to: Float, y: Float, n: Int) {
@@ -1244,6 +1291,85 @@ class GameWorld(private val random: Random = Random.Default) {
                 block(x + w + gap, 0.06f, rnd(0.06f, 0.1f))
                 coinArc(x + w / 2, GROUND_Y - 0.2f)
                 x + w + gap + 0.06f
+            }
+            Pattern.RUNNER -> runnerAt(x, true)
+            Pattern.RUNNER_BACK -> runnerAt(x, false)
+            Pattern.RUNNER_BLOCK -> {
+                block(x, 0.06f, rnd(0.06f, 0.09f))
+                runnerAt(x + 0.06f + rnd(0.45f, 0.55f), true)
+            }
+            Pattern.RUNNER_PAIR -> {
+                val end = runnerAt(x, true)
+                runnerAt(end + rnd(0.45f, 0.55f), true)
+            }
+            Pattern.RUNNER_PIT -> {
+                val w = rnd(0.18f, 0.24f)
+                obstacles += Obstacle.pit(x, w)
+                coinArc(x + w / 2, GROUND_Y - 0.2f)
+                runnerAt(x + w + rnd(0.5f, 0.6f), true)
+            }
+            Pattern.LONG_HANGING -> {
+                val w = rnd(0.5f, 0.75f)
+                obstacles += Obstacle.hanging(x, w, rnd(0.14f, 0.18f))
+                coinRow(x, x + w, GROUND_Y - PLAYER_SIZE * 0.6f, 4)
+                x + w
+            }
+            Pattern.HANGING_PAIR -> {
+                val gap = rnd(0.3f, 0.4f)
+                obstacles += Obstacle.hanging(x, 0.14f, rnd(0.14f, 0.18f))
+                obstacles += Obstacle.hanging(x + 0.14f + gap, 0.14f, rnd(0.14f, 0.18f))
+                coinRow(x, x + 0.28f + gap, GROUND_Y - PLAYER_SIZE * 0.6f, 3)
+                x + 0.28f + gap
+            }
+            Pattern.MID_BLOCK -> {
+                val w = rnd(0.07f, 0.1f)
+                val h = rnd(0.16f, 0.19f)
+                block(x, w, h)
+                coinList += Coin(x + w / 2, GROUND_Y - h - 0.07f)
+                x + w
+            }
+            Pattern.BLOCK_TRIO -> {
+                val gap = rnd(0.36f, 0.42f) * max(1f, effectiveSpeed / 1.6f)
+                for (k in 0..2) block(x + k * gap, 0.06f, rnd(0.07f, 0.1f))
+                coinRow(x, x + 2 * gap + 0.06f, GROUND_Y - 0.22f, 3)
+                x + 2 * gap + 0.06f
+            }
+            Pattern.PIT_DOUBLE -> {
+                val w1 = rnd(0.17f, 0.21f)
+                val land = rnd(0.28f, 0.34f)
+                val w2 = rnd(0.17f, 0.21f)
+                obstacles += Obstacle.pit(x, w1)
+                obstacles += Obstacle.pit(x + w1 + land, w2)
+                coinArc(x + w1 / 2, GROUND_Y - 0.2f)
+                coinArc(x + w1 + land + w2 / 2, GROUND_Y - 0.2f)
+                x + w1 + land + w2
+            }
+            Pattern.PLATFORM_HIGH -> {
+                val w = rnd(0.4f, 0.5f)
+                val h = rnd(0.24f, 0.27f)
+                obstacles += Obstacle.platform(x, w, h)
+                coinRow(x, x + w, GROUND_Y - h - 0.04f, 3)
+                x + w
+            }
+            Pattern.STAIRS_PIT -> {
+                val step = 0.2f
+                block(x, 0.06f, 0.06f)
+                block(x + step, 0.06f, 0.11f)
+                val pitX = x + step + 0.06f + rnd(0.4f, 0.48f)
+                val w = rnd(0.18f, 0.22f)
+                obstacles += Obstacle.pit(pitX, w)
+                coinArc(pitX + w / 2, GROUND_Y - 0.2f)
+                pitX + w
+            }
+            Pattern.BLOCK_PIT_BLOCK -> {
+                block(x, 0.06f, rnd(0.06f, 0.08f))
+                val pitX = x + 0.06f + rnd(0.36f, 0.42f)
+                val w = rnd(0.18f, 0.22f)
+                obstacles += Obstacle.pit(pitX, w)
+                val bx = pitX + w + rnd(0.36f, 0.42f)
+                block(bx, 0.06f, rnd(0.06f, 0.08f))
+                coinArc(pitX + w / 2, GROUND_Y - 0.2f)
+                bx + 0.06f
             }
             Pattern.CAVE -> {
                 // Versteckte Höhle ÜBER dem Bildschirm: Eingang (Lücke) – Höhlenboden – Ausgang (Lücke).
@@ -1479,6 +1605,15 @@ class GameWorld(private val random: Random = Random.Default) {
 
         /** Höhe der orangen Türme (0,9 = 10 % niedriger als ursprünglich). */
         const val TOWER_SCALE = 0.9f
+        /** Laufende Wesen: Größe und Eigengeschwindigkeit (entgegen bzw. mitlaufend). */
+        const val RUNNER_WIDTH = 0.11f
+        const val RUNNER_HEIGHT = 0.1f
+        const val RUNNER_SPEED = 0.3f
+        const val RUNNER_BACK_SPEED = -0.2f
+        /** So weit hinter dem rechten Rand werden Muster gebaut (mitlaufende Wesen tauchen sonst plötzlich auf). */
+        const val SPAWN_MARGIN = 1.0f
+        /** Höchstes Freischalt-Level eines Musters (= schwierigste Muster). */
+        const val HARDEST_PATTERN_LEVEL = 9
 
         const val GRAVITY = 4.2f
         const val JUMP_VELOCITY = 1.45f

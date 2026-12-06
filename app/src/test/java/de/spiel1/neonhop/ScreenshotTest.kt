@@ -353,4 +353,35 @@ class ScreenshotTest {
             }
         }
     }
+
+    /** Alle 20 laufenden Wesen (eins pro Welt). */
+    @Test fun allRunners() {
+        paparazzi.snapshot {
+            androidx.compose.foundation.Canvas(androidx.compose.ui.Modifier.fillMaxSize()) {
+                drawRect(androidx.compose.ui.graphics.Color(0xFF07021A))
+                val u = size.height
+                val cols = 5
+                for ((i, theme) in WorldTheme.entries.withIndex()) {
+                    val cx = (i % cols + 0.5f) * size.width / cols
+                    val row = i / cols
+                    val ground = (row + 0.85f) * size.height / 4
+                    drawLine(theme.accent, androidx.compose.ui.geometry.Offset(cx - 0.18f * u, ground), androidx.compose.ui.geometry.Offset(cx + 0.18f * u, ground), strokeWidth = 3f)
+                    // groß gezeichnet: zwei Einheiten-Maßstab
+                    val scale = 1.8f
+                    val o = GameWorld.Obstacle.runner((cx / u) / scale - GameWorld.RUNNER_WIDTH / 2, if (i % 2 == 0) 0.3f else -0.2f)
+                    val placed = o.copy(top = ground / u / scale - GameWorld.RUNNER_HEIGHT, bottom = ground / u / scale)
+                    drawRunner(theme, placed, u * scale, 0.37f)
+                }
+            }
+        }
+    }
+
+    /** Weihnachtswelt mit entgegenrennendem Rentier. */
+    @Test fun runnerChristmas() = shoot { w ->
+        w.start(19); w.effects = false
+        w.pressJump(); w.releaseJump()
+        w.placePatternsForTest(listOf(GameWorld.Pattern.RUNNER, GameWorld.Pattern.RUNNER_BACK), atLevel = 5, startX = GameWorld.PLAYER_X + 2.2f)
+        settle(w, 50)
+    }
+
 }

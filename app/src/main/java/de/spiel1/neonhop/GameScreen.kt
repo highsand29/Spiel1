@@ -221,6 +221,7 @@ fun GameScreen(
                 val dt = if (last == 0L) 0f else (now - last) / 1_000_000_000f
                 last = now
                 world.nextGameExtras = profile.activeExtras()
+                world.skin = profile.skin
                 world.musicClock = sound?.musicPositionSeconds()
                 world.update(dt)
                 fun finishRun(won: Boolean) {
@@ -951,7 +952,7 @@ private fun ShopContent(tab: ShopTab, onTab: (ShopTab) -> Unit, profile: Profile
                         val owned = sk in profile.ownedSkins
                         ShopCard(
                             title = sk.title,
-                            subtitle = null,
+                            subtitle = sk.statsText(),
                             price = sk.price,
                             state = when {
                                 profile.skin == sk -> CardState.EQUIPPED
@@ -1439,6 +1440,7 @@ private fun DrawScope.drawWorldObjects(world: GameWorld, theme: WorldTheme, u: F
             Kind.SHOT -> drawShot(o, u, t)
             Kind.ORB -> drawOrb(Offset(o.x * u, o.curTop * u), sz, Green, t, trail = false)
             Kind.PIT, Kind.CAVE, Kind.CAVE_ZONE -> Unit // schon oben gezeichnet
+            Kind.RUNNER -> drawRunner(theme, o, u, t)
             Kind.PLATFORM -> {
                 drawSolid(tl, sz, Blue, standsOnGround = true, u = u)
                 glowLine(Color.White, tl, tl + Offset(sz.width, 0f))

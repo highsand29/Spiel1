@@ -257,3 +257,33 @@ Play App Signing ist Standard: Google verwaltet den endgültigen App-Schlüssel,
 Kamera folgt hohen Sprüngen leicht nach oben, der Hintergrund bewegt sich mit Parallaxe, Staubwölkchen beim Laufen,
 matte Spiegelung der Figur im Boden, Randlicht an Hindernissen, Lichtstrahlen in der Farbe der jeweiligen Welt und
 Geschwindigkeitsstreifen bei hohem Tempo.
+
+## Laufende Wesen
+
+Ab Level 2 laufen Wesen passend zur Welt über die Strecke – manche rennen einem entgegen, andere laufen langsam in
+Laufrichtung mit. **Nicht berühren**, sondern drüberspringen! Sie kommen genau im Takt an, wie stehende Hindernisse.
+
+| Welt | Wesen | Welt | Wesen |
+|---|---|---|---|
+| Neon | Drohne | Palmenstadt | Sportwagen |
+| Urwald | Wildschwein | Kartrennbahn | Gokart |
+| Antarktis | Pinguin | Ententeich | Ente |
+| Mond | Krabbel-Alien | Dorfsportplatz | Hund |
+| Candyland | Gummibärchen | Meisterstadion | Fußball mit Feuerschweif |
+| Klotzland | Würfelwesen | Brainrot-Chaos | Augapfel auf Turnschuhen |
+| Sturm-Insel | Krabbe | Lavaland | Magma-Käfer |
+| Kronen-Arena | Widder | Drachental | Löwentanz-Kopf |
+| Blocksturz | laufender Winkelblock | Klo-Palast | Klopapierrolle |
+| Traumland | Schaf | Weihnachtsdorf | **Rentier** mit roter Nase |
+
+## Viele Hindernisse, einfache zuerst
+
+41 verschiedene Hindernis-Muster. Am Anfang einer Welt kommen vor allem die einfachen, gegen Level 10 vor allem die
+schweren (Gewichtung nach Schwierigkeit). Die Abstände sind im Schnitt kürzer – es gibt also viel mehr Hindernisse,
+der kleinste Abstand (den die Fairness-Prüfung testet) bleibt aber gleich.
+
+## Skins mit Fähigkeiten
+
+Je teurer ein Skin, desto **höher springt** und desto **schneller läuft** er – bis zu +17 % Sprunghöhe und +6 % Tempo
+beim teuersten Skin. Die Werte stehen im Shop auf jeder Karte. Auch mit dem teuersten Skin plus Turbo ist jedes
+Hindernis-Paar schaffbar.

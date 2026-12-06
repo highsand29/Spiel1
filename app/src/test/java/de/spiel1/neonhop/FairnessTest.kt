@@ -56,9 +56,10 @@ class FairnessTest {
 
     private fun solvable(
         patterns: List<Pattern>, level: Int, seed: Int, allowDoubleJump: Boolean = true,
-        extras: Set<Extra> = emptySet(),
+        extras: Set<Extra> = emptySet(), skin: Skin = Skin.NEON,
     ) = solvable(seed, allowDoubleJump) {
         it.setExtrasForTest(extras)
+        it.skin = skin
         it.placePatternsForTest(patterns, level)
     }
 
@@ -72,7 +73,15 @@ class FairnessTest {
         }
     }
 
-    @Test fun everythingIsSolvableAsMini() {
+    /** Der teuerste Skin springt höher und ist schneller – zusammen mit Turbo der schnellste Fall. */
+    @Test fun everythingIsSolvableWithBestSkinAndTurbo() {
+        val best = Skin.entries.maxBy { it.price }
+        for (a in Pattern.entries) for (b in Pattern.entries) {
+            assertTrue("Bester Skin + Turbo: $a gefolgt von $b", solvable(listOf(a, b), MAX_LEVEL, 1, extras = setOf(Extra.TURBO), skin = best))
+        }
+    }
+
+        @Test fun everythingIsSolvableAsMini() {
         for (a in Pattern.entries) for (b in Pattern.entries) {
             assertTrue("Mini: $a gefolgt von $b", solvable(listOf(a, b), MAX_LEVEL, 1, extras = setOf(Extra.SMALL)))
         }

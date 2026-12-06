@@ -1145,6 +1145,111 @@ class GameWorldTest {
         }
     }
 
+    // ---------- Skins mit Fähigkeiten ----------
+
+    private fun jumpPeak(skin: Skin): Float {
+        val w = playing()
+        w.skin = skin
+        w.placeObstacleForTest(Obstacle.block(1000f, 0.1f, 0.1f))
+        w.pressJump()
+        var top = w.playerY
+        repeat(90) { w.update(dt); top = min(top, w.playerY) }
+        return GROUND_Y - PLAYER_SIZE - top
+    }
+
+    @Test fun moreExpensiveSkinsJumpHigherAndRunFaster() {
+        val byPrice = Skin.entries.sortedBy { it.price }
+        assertEquals(1f, Skin.NEON.jumpFactor, 0f)
+        assertEquals(1f, Skin.NEON.speedFactor, 0f)
+        byPrice.zipWithNext { a, b ->
+            assertTrue("$a/$b", b.jumpFactor >= a.jumpFactor && b.speedFactor >= a.speedFactor)
+        }
+        val cheap = jumpPeak(Skin.NEON)
+        val best = jumpPeak(byPrice.last())
+        assertTrue("höher: $cheap -> $best", best > cheap * 1.12f)
+        val w = playing()
+        val normal = w.effectiveSpeed
+        w.skin = byPrice.last()
+        assertTrue("schneller", w.effectiveSpeed > normal * 1.04f)
+        assertEquals("Standard", Skin.NEON.statsText())
+        assertTrue(byPrice.last().statsText().contains("Sprung +"))
+    }
+
+    // ---------- Laufende Wesen ----------
+
+    @Test fun runnersMoveOnTheirOwnAndAreDeadly() {
+        val w = playing()
+        w.placeObstacleForTest(Obstacle.runner(PLAYER_X + 1f, GameWorld.RUNNER_SPEED))
+        val start = w.obstacles.first().x
+        w.update(dt)
+        val moved = start - w.obstacles.first().x
+        assertTrue("schneller als die Welt", moved > w.effectiveSpeed * dt * 1.1f)
+        var died = false
+        repeat(120) { if (w.update(dt)) died = true }
+        assertTrue("Berührung kostet ein Leben", died)
+    }
+
+    @Test fun walkingRunnersComeSlowerAndArriveOnTime() {
+        for (toward in listOf(true, false)) {
+            val w = playing()
+            w.placePatternsForTest(listOf(if (toward) GameWorld.Pattern.RUNNER else GameWorld.Pattern.RUNNER_BACK), 5, startX = PLAYER_X + 3f)
+            val r = w.obstacles.single { it.kind == GameWorld.Kind.RUNNER }
+            assertEquals(toward, r.vx > 0f)
+            // Ankunft wie ein stehendes Hindernis am Musteranfang (PLAYER_X + 3)
+            val expected = 3f / w.effectiveSpeed
+            val arrival = (r.x - PLAYER_X) / (w.effectiveSpeed + r.vx)
+            assertEquals("Ankunft ($toward)", expected, arrival, 1e-3f)
+        }
+    }
+
+    @Test fun runnersAppearInEveryWorld() {
+        for (world in 0 until GameWorld.WORLD_COUNT) {
+            val w = GameWorld(Random(world)).apply { setViewport(2000f, 1000f); effects = false; start(world); pressJump(); releaseJump() }
+            w.placePatternsForTest(listOf(GameWorld.Pattern.RUNNER), 5)
+            assertTrue(w.obstacles.any { it.kind == GameWorld.Kind.RUNNER })
+        }
+    }
+
+    @Test fun runnersNeverPopUpOnScreen() {
+        val w = GameWorld(Random(5)).apply { setViewport(2340f, 1080f); effects = false; start(); pressJump(); releaseJump() }
+        w.setDistanceForTest(4 * GameWorld.LEVEL_DISTANCE)
+        // nach Identität merken (Obstacle ist eine data class mit veränderlichem x)
+        val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<GameWorld.Obstacle, Boolean>())
+        repeat(60 * 120) {
+            w.obstacles.removeAll { !it.isTrigger && it.kind != GameWorld.Kind.RUNNER && it.kind != GameWorld.Kind.PIT }
+            w.obstacles.removeAll { it.kind == GameWorld.Kind.PIT }
+            if (w.phase != Phase.PLAYING) { w.pressJump(); w.releaseJump() }
+            // unverwundbar halten: Läufer kurz vor dem Spieler entfernen
+            w.obstacles.removeAll { it.kind == GameWorld.Kind.RUNNER && it.x < PLAYER_X + 0.3f }
+            w.update(dt)
+            for (o in w.obstacles) if (o.kind == GameWorld.Kind.RUNNER && seen.add(o)) {
+                assertTrue("taucht bei x=${o.x} auf", o.x > w.viewWidth)
+            }
+        }
+        assertTrue("Läufer gesehen: ${seen.size}", seen.size >= 3)
+    }
+
+    // ---------- Viele Hindernisse, einfache zuerst ----------
+
+    @Test fun manyObstacleVarieties() {
+        assertTrue(GameWorld.Pattern.entries.count { !it.special && !it.onlyWithFlight } >= 36)
+    }
+
+    @Test fun easyPatternsEarlyHardPatternsLate() {
+        fun avgHardness(level: Int): Float {
+            val w = GameWorld(Random(1))
+            val ps = GameWorld.Pattern.entries.filter { !it.special && !it.onlyWithFlight && it.minLevel <= level }
+            val weights = ps.map { w.difficultyWeight(it, level) }
+            return ps.indices.sumOf { (ps[it].minLevel * weights[it]).toDouble() }.toFloat() / weights.sum()
+        }
+        val early = avgHardness(2)
+        val late = avgHardness(GameWorld.MAX_LEVEL)
+        assertTrue("früh $early, spät $late", late > early + 3f)
+        val w = GameWorld(Random(1))
+        assertTrue(w.difficultyWeight(GameWorld.Pattern.SINGLE, 1) > 3 * w.difficultyWeight(GameWorld.Pattern.SINGLE, GameWorld.MAX_LEVEL))
+        assertTrue(w.difficultyWeight(GameWorld.Pattern.TOWER_PIT, GameWorld.MAX_LEVEL) > 3 * w.difficultyWeight(GameWorld.Pattern.TOWER_PIT, 2))
+    }
+
     // ---------- Neue Shop-Extras ----------
 
     @Test fun tripleJumpAllowsAThirdJump() {
