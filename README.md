@@ -270,7 +270,7 @@ Laufrichtung mit. **Nicht berühren**, sondern drüberspringen! Sie kommen genau
 | Antarktis | Pinguin | Ententeich | Ente |
 | Mond | Krabbel-Alien | Dorfsportplatz | Hund |
 | Candyland | Gummibärchen | Meisterstadion | Fußball mit Feuerschweif |
-| Klotzland | Würfelwesen | Brainrot-Chaos | Augapfel auf Turnschuhen |
+| Klotzland | Stein-Golem | Brainrot-Chaos | Augapfel auf Turnschuhen |
 | Sturm-Insel | Krabbe | Lavaland | Magma-Käfer |
 | Kronen-Arena | Widder | Drachental | Löwentanz-Kopf |
 | Blocksturz | laufender Winkelblock | Klo-Palast | Klopapierrolle |

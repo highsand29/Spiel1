@@ -172,18 +172,29 @@ private fun DrawScope.gummy(r: Box) {
     drawCircle(Color(0xFF6A0020), r.w * 0.03f, r.p(0.52f, 0.3f) + Offset(0f, hop))
 }
 
-/** Klotzland: kleines Würfelwesen aus Blöcken. */
+/** Klotzland: kleiner Stein-Golem aus Blöcken mit Moos und glühenden Augen. */
 private fun DrawScope.cubeCritter(r: Box) {
-    for (i in 0 until 4) {
-        val bx = 0.15f + i * 0.2f
-        val lift = if ((r.phase / PI.toFloat()).toInt() % 2 == i % 2) -r.h * 0.05f else 0f
-        drawRect(Color(0xFF5A3A1E), r.p(bx, 0.75f) + Offset(0f, lift), r.s(0.12f, 0.25f))
+    val stone = Color(0xFF7D8590)
+    for (i in 0 until 2) {
+        val lift = if ((r.phase / PI.toFloat()).toInt() % 2 == i) -r.h * 0.08f else 0f
+        drawRect(Color(0xFF555B63), r.p(0.25f + i * 0.32f, 0.72f) + Offset(0f, lift), r.s(0.18f, 0.28f))
     }
-    drawRect(Color(0xFFE8A0B8), r.p(0.1f, 0.3f) + Offset(0f, r.bob), r.s(0.85f, 0.47f))
-    drawRect(Color(0xFFF2B6C9), r.p(0.0f, 0.12f) + Offset(0f, r.bob), r.s(0.4f, 0.4f))
-    drawRect(Color(0xFFD87A98), r.p(0.0f, 0.32f) + Offset(0f, r.bob), r.s(0.14f, 0.12f))
-    drawRect(Color.White, r.p(0.08f, 0.18f) + Offset(0f, r.bob), r.s(0.1f, 0.1f))
-    drawRect(Color.Black, r.p(0.08f, 0.18f) + Offset(0f, r.bob), r.s(0.05f, 0.1f))
+    val top = r.y + r.h * 0.1f + r.bob
+    drawRect(shade(stone, top, top + r.h * 0.64f), Offset(r.x + r.w * 0.12f, top), r.s(0.76f, 0.64f))
+    // Blockfugen
+    drawLine(Color(0xFF555B63), r.p(0.12f, 0.42f) + Offset(0f, r.bob), r.p(0.88f, 0.42f) + Offset(0f, r.bob), strokeWidth = 2f)
+    drawLine(Color(0xFF555B63), r.p(0.5f, 0.42f) + Offset(0f, r.bob), r.p(0.5f, 0.74f) + Offset(0f, r.bob), strokeWidth = 2f)
+    // Moos oben
+    drawRect(Color(0xFF4CAF50), Offset(r.x + r.w * 0.12f, top), r.s(0.76f, 0.08f))
+    drawRect(Color(0xFF4CAF50), r.p(0.3f, 0.18f) + Offset(0f, r.bob), r.s(0.1f, 0.06f))
+    // glühende Augen
+    val glow = 0.7f + 0.3f * sin(r.t * 5f)
+    drawRect(Color(0xFFFF9A1A).copy(alpha = glow), r.p(0.2f, 0.24f) + Offset(0f, r.bob), r.s(0.12f, 0.08f))
+    drawRect(Color(0xFFFF9A1A).copy(alpha = glow), r.p(0.42f, 0.24f) + Offset(0f, r.bob), r.s(0.12f, 0.08f))
+    // Arme
+    val swing = sin(r.phase) * r.h * 0.06f
+    drawRect(stone, r.p(0.0f, 0.42f) + Offset(0f, r.bob + swing), r.s(0.12f, 0.24f))
+    drawRect(stone, r.p(0.88f, 0.42f) + Offset(0f, r.bob - swing), r.s(0.12f, 0.24f))
 }
 
 /** Sturm-Insel: seitwärts flitzende Krabbe. */
