@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Neon Hop</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Neon Hop">
+<meta name="theme-color" content="#07021A">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #07021A;
+    overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  #loading, #rotate { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; color: #29F0FF; font: bold 22px ui-monospace, Menlo, monospace; background: #07021A;
+    text-align: center; z-index: 10; }
+  #loading small, #rotate small { color: #ffffffaa; font-size: 14px; margin-top: 10px; font-weight: normal; }
+  #rotate { display: none; z-index: 20; }
+  @media (orientation: portrait) and (max-width: 900px) { #rotate { display: flex; } }
+  #rotate .phone { width: 46px; height: 80px; border: 4px solid #29F0FF; border-radius: 10px; margin-bottom: 18px;
+    animation: turn 1.6s ease-in-out infinite; }
+  @keyframes turn { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+  #loading .bar { width: 160px; height: 6px; background: #29F0FF33; border-radius: 3px; margin-top: 16px; overflow: hidden; }
+  #loading .bar div { width: 40%; height: 100%; background: #29F0FF; animation: load 1s linear infinite; }
+  @keyframes load { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+</style>
+<script>
+  // ---- Web-Audio für das Spiel (die Klänge erzeugt der Kotlin-Synthesizer) ----
+  (function () {
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    var ctx = Ctx ? new Ctx() : null;
+    var sfx = {}, music = {}, musicSrc = null, musicName = null, musicStart = 0, paused = false;
+    var gain = ctx ? ctx.createGain() : null;
+    if (gain) { gain.gain.value = 1; gain.connect(ctx.destination); }
+    function buf(data, rate) {
+      var b = ctx.createBuffer(1, data.length, rate);
+      b.getChannelData(0).set(data);
+      return b;
+    }
+    function startMusic() {
+      if (musicSrc) { try { musicSrc.stop(); } catch (e) {} musicSrc = null; }
+      if (!ctx || !musicName || !music[musicName] || paused) return;
+      var s = ctx.createBufferSource();
+      s.buffer = music[musicName]; s.loop = true;
+      var g = ctx.createGain(); g.gain.value = 0.45;
+      s.connect(g); g.connect(gain);
+      s.start(); musicSrc = s; musicStart = ctx.currentTime;
+    }
+    // Safari/iPhone: Ton erst nach einer Berührung erlaubt
+    function unlock() { if (ctx && ctx.state !== 'running') ctx.resume(); }
+    ['touchstart', 'touchend', 'pointerdown', 'keydown'].forEach(function (ev) {
+      window.addEventListener(ev, unlock, { passive: true, capture: true });
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (!ctx) return;
+      if (document.hidden) ctx.suspend(); else if (!paused) ctx.resume();
+    });
+    window.neonAudio = {
+      registerSfx: function (n, d, r) { if (ctx) sfx[n] = buf(d, r); },
+      registerMusic: function (n, d, r) { if (ctx) { music[n] = buf(d, r); if (n === musicName && !musicSrc) startMusic(); } },
+      play: function (n, vol, rate) {
+        if (!ctx || !sfx[n] || ctx.state !== 'running') return;
+        var s = ctx.createBufferSource(); s.buffer = sfx[n]; s.playbackRate.value = rate;
+        var g = ctx.createGain(); g.gain.value = vol; s.connect(g); g.connect(gain); s.start();
+      },
+      music: function (n) { if (n === musicName && musicSrc) return; musicName = n; startMusic(); },
+      musicPos: function () {
+        if (!ctx || !musicSrc || ctx.state !== 'running') return -1;
+        var len = musicSrc.buffer.duration;
+        return (ctx.currentTime - musicStart) % len;
+      },
+      restartMusic: function () { if (musicName) startMusic(); },
+      setPaused: function (p) { paused = p; if (p) { if (musicSrc) { try { musicSrc.stop(); } catch (e) {} musicSrc = null; } } else startMusic(); }
+    };
+  })();
+  // Doppeltipp-Zoom und Gummiband-Scrollen in Safari verhindern
+  document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+  document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
+</script>
+<script type="application/javascript" src="neonhop.js"></script>
+</head>
+<body>
+  <div id="loading">NEON HOP<div class="bar"><div></div></div><small>wird geladen …</small></div>
+  <div id="rotate"><div class="phone"></div>Bitte quer halten<small>Neon Hop wird im Querformat gespielt</small></div>
+  <script>
+    // Ladeanzeige entfernen, sobald das Spiel gezeichnet wird
+    var t = setInterval(function () {
+      if (document.querySelector('canvas')) { var l = document.getElementById('loading'); if (l) l.remove(); clearInterval(t); }
+    }, 200);
+  </script>
+</body>
+</html>

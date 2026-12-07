@@ -22,6 +22,16 @@ kotlin {
         }
     }
 
+    // Web-Version (läuft im Browser, z. B. Safari auf dem iPhone)
+    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
+    wasmJs {
+        outputModuleName.set("neonhop")
+        browser {
+            commonWebpackConfig { outputFileName = "neonhop.js" }
+        }
+        binaries.executable()
+    }
+
     sourceSets {
         commonMain.dependencies {
             implementation("org.jetbrains.compose.runtime:runtime:1.9.3")

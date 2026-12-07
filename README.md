@@ -318,3 +318,19 @@ und in Xcode auf ▶ drücken (Simulator oder angeschlossenes iPhone; für ein e
 
 **App Store:** braucht ein Apple-Entwicklerkonto (99 $/Jahr). Sobald es da ist, kommen Signierung und
 TestFlight-/App-Store-Upload in den Workflow dazu.
+
+## Web-Version (iPhone über Safari)
+
+Aus demselben gemeinsamen Code (`shared`) entsteht auch eine Browser-Version (Kotlin/Wasm mit Compose).
+So lässt sich Neon Hop ohne Apple-Entwicklerkonto auf dem iPhone spielen:
+
+```
+./gradlew :shared:wasmJsBrowserDistribution
+# Ergebnis: shared/build/dist/wasmJs/productionExecutable/ (index.html, neonhop.js, *.wasm)
+```
+
+Den Ordner auf einen beliebigen Webserver legen (zum Testen: `python3 -m http.server` im Ordner).
+Auf dem iPhone die Seite in Safari öffnen → Teilen → „Zum Home-Bildschirm“: dann startet das Spiel
+im Vollbild wie eine App. Spielstände liegen im `localStorage` des Browsers, die Klänge erzeugt
+derselbe Synthesizer wie in den Apps und spielt sie über Web-Audio ab (`index.html`).
+Mit `?alle` an der Adresse sind wie in der Debug-App alle Welten offen.
