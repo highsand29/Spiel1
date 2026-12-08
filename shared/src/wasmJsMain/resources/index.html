@@ -34,6 +34,9 @@
     display: none; align-items: center; justify-content: center; padding: 0; cursor: pointer; }
   #fs svg { width: 24px; height: 24px; stroke: #29F0FF; stroke-width: 2.5; fill: none; stroke-linecap: round; }
   #fs.on { display: flex; }
+  #diag { position: fixed; left: 8px; right: 8px; top: max(8px, env(safe-area-inset-top, 0px)); z-index: 30; display: none;
+    background: #300818ee; color: #ffd0dc; border: 2px solid #ff4f7b; border-radius: 10px; padding: 8px 12px;
+    font: 13px/1.4 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60%; overflow: auto; }
 </style>
 <script>
   // ---- Web-Audio für das Spiel (die Klänge erzeugt der Kotlin-Synthesizer) ----
@@ -94,21 +97,51 @@
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
   document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
 </script>
+<script>
+  // Fehler sichtbar machen (statt weißem Bildschirm), damit man sie auf dem Handy sieht
+  window.neonDiag = function (msg) {
+    var d = document.getElementById('diag');
+    if (!d) { window.__diagQueue = (window.__diagQueue || []).concat(msg); return; }
+    d.style.display = 'block';
+    d.textContent += (d.textContent ? '\n' : '') + msg;
+  };
+  window.addEventListener('error', function (e) { neonDiag('Fehler: ' + (e.message || e) + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
+  window.addEventListener('unhandledrejection', function (e) { neonDiag('Fehler: ' + (e.reason && (e.reason.message || e.reason))); });
+  try {
+    var probe = document.createElement('canvas');
+    if (!probe.getContext('webgl2')) neonDiag('Dieser Browser bietet kein WebGL 2 – die Grafik kann nicht gezeichnet werden.');
+  } catch (x) {}
+  // Handys mit 3-facher Pixeldichte: mit 2-fach zeichnen. Spart viel Grafikspeicher (wichtig in
+  // eingebetteten Fenstern auf dem iPhone) und sieht praktisch gleich aus.
+  try {
+    if (window.devicePixelRatio > 2) Object.defineProperty(window, 'devicePixelRatio', { get: function () { return 2; }, configurable: true });
+  } catch (x) {}
+</script>
 <script type="application/javascript" src="neonhop.js"></script>
 </head>
 <body>
   <div id="game"></div>
+  <div id="diag"></div>
   <div id="loading">NEON HOP<div class="bar"><div></div></div><small>wird geladen …</small></div>
   <div id="rotate"><div class="phone"></div>Bitte quer halten<small>Neon Hop wird im Querformat gespielt</small></div>
   <button id="fs" aria-label="Vollbild"><svg viewBox="0 0 24 24"><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/></svg></button>
   <script>
     // Ladeanzeige entfernen, sobald das Spiel gezeichnet wird
     (function () {
+      (window.__diagQueue || []).forEach(neonDiag); window.__diagQueue = [];
+      var started = Date.now();
       var t = setInterval(function () {
+        if (Date.now() - started > 40000 && !window.__slowWarned) { window.__slowWarned = true; neonDiag('Das Spiel startet nicht (nach 40 s noch keine Grafik).'); }
         var g = document.getElementById('game');
         if (!(g && (g.querySelector('canvas') || (g.shadowRoot && g.shadowRoot.querySelector('canvas'))))) return;
         var l = document.getElementById('loading'); if (l) l.remove();
         clearInterval(t);
+        var c = g.querySelector('canvas') || g.shadowRoot.querySelector('canvas');
+        c.addEventListener('webglcontextlost', function () { neonDiag('Die Grafik wurde vom Browser abgeschaltet (WebGL-Kontext verloren). Bitte Seite neu laden.'); });
+        try {
+          var gl = c.getContext('webgl2');
+          if (gl && gl.isContextLost()) neonDiag('WebGL-Kontext ist verloren.');
+        } catch (x) {}
       }, 200);
     })();
   </script>
