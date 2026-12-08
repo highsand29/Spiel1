@@ -78,6 +78,12 @@
       setPaused: function (p) { paused = p; if (p) { if (musicSrc) { try { musicSrc.stop(); } catch (e) {} musicSrc = null; } } else startMusic(); }
     };
   })();
+  // Handy-Browser melden jeden Fingertipp zusätzlich als Mausklick. Das Spiel würde dann pro Tipp
+  // zweimal springen und der Doppelsprung wäre sofort verbraucht. preventDefault auf den
+  // Touch-Ereignissen unterdrückt diese nachgeschobenen Maus-Ereignisse.
+  ['touchstart', 'touchend'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  });
   // Doppeltipp-Zoom und Gummiband-Scrollen in Safari verhindern
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
   document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
