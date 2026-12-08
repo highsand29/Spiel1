@@ -28,6 +28,12 @@
   #loading .bar { width: 160px; height: 6px; background: #29F0FF33; border-radius: 3px; margin-top: 16px; overflow: hidden; }
   #loading .bar div { width: 40%; height: 100%; background: #29F0FF; animation: load 1s linear infinite; }
   @keyframes load { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+  #game { position: fixed; inset: 0; }
+  #fs { position: fixed; left: max(10px, env(safe-area-inset-left, 0px)); bottom: max(10px, env(safe-area-inset-bottom, 0px));
+    width: 44px; height: 44px; border-radius: 12px; border: 2px solid #29F0FFaa; background: #07021Acc; z-index: 5;
+    display: none; align-items: center; justify-content: center; padding: 0; cursor: pointer; }
+  #fs svg { width: 24px; height: 24px; stroke: #29F0FF; stroke-width: 2.5; fill: none; stroke-linecap: round; }
+  #fs.on { display: flex; }
 </style>
 <script>
   // ---- Web-Audio für das Spiel (die Klänge erzeugt der Kotlin-Synthesizer) ----
@@ -91,13 +97,45 @@
 <script type="application/javascript" src="neonhop.js"></script>
 </head>
 <body>
+  <div id="game"></div>
   <div id="loading">NEON HOP<div class="bar"><div></div></div><small>wird geladen …</small></div>
   <div id="rotate"><div class="phone"></div>Bitte quer halten<small>Neon Hop wird im Querformat gespielt</small></div>
+  <button id="fs" aria-label="Vollbild"><svg viewBox="0 0 24 24"><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/></svg></button>
   <script>
     // Ladeanzeige entfernen, sobald das Spiel gezeichnet wird
-    var t = setInterval(function () {
-      if (document.querySelector('canvas')) { var l = document.getElementById('loading'); if (l) l.remove(); clearInterval(t); }
-    }, 200);
+    (function () {
+      var t = setInterval(function () {
+        var g = document.getElementById('game');
+        if (!(g && (g.querySelector('canvas') || (g.shadowRoot && g.shadowRoot.querySelector('canvas'))))) return;
+        var l = document.getElementById('loading'); if (l) l.remove();
+        clearInterval(t);
+      }, 200);
+    })();
+  </script>
+  <script>
+    // Vollbild-Knopf (Android/Chrome, PC). Auf dem iPhone gibt es dafür "Zum Home-Bildschirm".
+    (function () {
+      var b = document.getElementById('fs'), d = document, el = d.documentElement;
+      var req = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (!req || !(d.fullscreenEnabled || d.webkitFullscreenEnabled)) return;
+      function isFull() { return !!(d.fullscreenElement || d.webkitFullscreenElement); }
+      function update() { b.classList.toggle('on', !isFull()); }
+      function stop(e) { e.stopPropagation(); }
+      ['pointerdown', 'mousedown', 'touchstart'].forEach(function (ev) { b.addEventListener(ev, stop); });
+      // pointerup statt click: die Touch-Sperre oben unterdrückt Klick-Ereignisse
+      b.addEventListener('pointerup', function (e) {
+        e.stopPropagation();
+        try {
+          var r = req.call(el, { navigationUI: 'hide' });
+          if (r && r.then) r.then(function () {
+            try { screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(function () {}); } catch (x) {}
+          }).catch(function () {});
+        } catch (x) {}
+      });
+      d.addEventListener('fullscreenchange', update);
+      d.addEventListener('webkitfullscreenchange', update);
+      update();
+    })();
   </script>
 </body>
 </html>
